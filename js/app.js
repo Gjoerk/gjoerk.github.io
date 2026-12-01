@@ -41,7 +41,6 @@ PROJECTS.forEach((p) => {
   const a = document.createElement("a");
   a.className = "card"; a.id = "card-" + p.id; a.href = p.href; a.dataset.id = p.id;
   if (p.ext) { a.target = "_blank"; a.rel = "noopener"; }
-  a.style.setProperty("--a", p.accent);
   a.setAttribute("aria-label", `${p.name}, ${p.kind}`);
   const url = p.ext ? p.href.replace(/^https?:\/\//, "") : "gabrielschwarz.com/" + p.href.replace(/^\//, "").replace(/\/$/, "");
   a.innerHTML = `<div class="reflective-card__body">
@@ -52,7 +51,6 @@ PROJECTS.forEach((p) => {
       </div>
       <span class="reflective-card__rim"></span>
     </div>`;
-  a.style.setProperty("--rc-status", p.accent);
   cardsEl.append(a);
 });
 const cards = [...cardsEl.children];
@@ -62,7 +60,7 @@ new IntersectionObserver((es, obs) => {
   if (!es.some((e) => e.isIntersecting)) return;
   obs.disconnect();
   // the screenshot only lives in the metal, as its reflection
-  cardFx = cards.map((c, k) => { const img = new Image(); img.src = `/img/projects/${PROJECTS[k].id}.webp`; return reflectiveCard(c, { image: img, tint: PROJECTS[k].accent, grayscale: 1, blurStrength: 6, radius: 22, glare: 0.6 }); });
+  cardFx = cards.map((c, k) => { const img = new Image(); img.src = `/img/projects/${PROJECTS[k].id}.webp`; return reflectiveCard(c, { image: img, tint: "#c6c9d0", grayscale: 1, blurStrength: 6, radius: 22, glare: 0.6 }); });
   // soft light beams behind the cards, kept faint
   beams(document.getElementById("beams"), { color: "#d9d9d4", beamWidth: 150, rotation: 28, speed: still ? 0 : 0.5, glow: 0.35, brightness: 0.9, fillLight: 0.15, grain: 0, opacity: 0.24, mouseInteraction: false, intro: !still, paused: still });
   addGrain(document.getElementById("beams"));
@@ -152,9 +150,10 @@ bands.forEach((b) => new IntersectionObserver((es, obs) => {
   BAND_FX[b.id](bg); addGrain(bg, b.id === "makerworld" ? "mid" : "dark");
 }, { rootMargin: "25% 0px" }).observe(b));
 
-const foot = document.createElement("footer");
-foot.innerHTML = `<span style="display:inline-flex;align-items:center;min-height:44px">© ${new Date().getFullYear()} Gabriel Schwarz</span>`;
-document.body.append(foot);
+// the copyright sits on the last screen; there is no footer
+const copy = document.createElement("p");
+copy.className = "copy"; copy.textContent = `© ${new Date().getFullYear()} Gabriel Schwarz`;
+main.append(copy);
 
 let IDS = ["home", ...PROJECTS.map((p) => p.id), ...ELSEWHERE.map((e) => e.id)];
 
@@ -163,20 +162,69 @@ if ("scrollRestoration" in history) history.scrollRestoration = "manual";
 if (location.hash) history.replaceState(null, "", location.pathname + location.search);
 scrollTo(0, 0);
 
-// ---------------- film grain: the hero's grain, on every background (not on cards, text or footer) ----------------
+// ---------------- film grain: the hero's grain, on every background (not on cards or text) ----------------
 const addGrain = filmGrain({ amount: 0.07, still });
+
+// ---------------- mood: one accent a day, the only colour on the page ----------------
+// Monday to Sunday walk through the seven accents. Each colourway blooms from the day's accent
+// into the two accents before it in the list (Ultraviolet → Aqua → Mint is the original one).
+const ORDER = ["flare", "ember", "solar", "volt", "mint", "aqua", "violet"];
+const NAMES = { flare: "Flare", ember: "Ember", solar: "Solar", volt: "Volt", mint: "Mint", aqua: "Aqua", violet: "Ultraviolet" };
+const toRgb = (h) => [1, 3, 5].map((k) => parseInt(h.slice(k, k + 2), 16));
+const toHex = (c) => "#" + c.map((v) => Math.round(v).toString(16).padStart(2, "0")).join("");
+const blend = (a, b, t) => toHex(toRgb(a).map((v, k) => v + (toRgb(b)[k] - v) * t));
+function colourway(id) {
+  const k = ORDER.indexOf(id), lead = A[id], b = A[ORDER[(k + 6) % 7]], c = A[ORDER[(k + 5) % 7]];
+  const hush = id === "violet" ? "#1c1c24" : blend("#18191d", lead, 0.05);   // graphite with a breath of the colour
+  const dim = id === "violet" ? "#2b2450" : blend("#141517", lead, 0.24);
+  return innerWidth > innerHeight
+    ? ["#141517", "#16171a", "#18191d", hush, dim, lead, b, c]
+    : ["#141517", "#17181b", id === "violet" ? "#1d1c26" : blend("#1b1c1f", lead, 0.06), dim, lead, b, c];   // tall screens: the bloom rises from the bottom
+}
+let mood = ORDER[(new Date().getDay() + 6) % 7];
+const paintMood = () => { root.style.setProperty("--mood", A[mood]); document.getElementById("mood").setAttribute("aria-label", `Change mood (now ${NAMES[mood]})`); };
+paintMood();
+// change mood: another of the seven, the gradient glides over
+let tween = 0;
+document.getElementById("mood").addEventListener("click", () => {
+  const rest = ORDER.filter((m) => m !== mood);
+  mood = rest[Math.floor(Math.random() * rest.length)];
+  paintMood();
+  if (!field) return;
+  const from = field.colors, to = colourway(mood), t0 = performance.now();
+  cancelAnimationFrame(tween);
+  const step = (now) => {
+    const t = still ? 1 : Math.min(1, (now - t0) / 1100), e = t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2;
+    field.colors = from.map((c, k) => blend(c, to[k], e));
+    field.set({ colors: field.colors });
+    if (t < 1) tween = requestAnimationFrame(step);
+  };
+  tween = requestAnimationFrame(step);
+});
+
+// ---------------- clock, bottom left of the hero ----------------
+const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+const ordinal = (n) => n + (n % 100 >= 11 && n % 100 <= 13 ? "th" : ["th", "st", "nd", "rd"][n % 10] || "th");
+const clock = document.getElementById("clock");
+function tick() {
+  const d = new Date(), h = d.getHours() % 12 || 12, m = String(d.getMinutes()).padStart(2, "0");
+  clock.textContent = `It is ${DAYS[d.getDay()]}, the ${ordinal(d.getDate())} of ${MONTHS[d.getMonth()]}, at ${h}:${m} ${d.getHours() < 12 ? "am" : "pm"}`;
+  clock.dateTime = d.toISOString();
+  setTimeout(tick, 60000 - (d.getSeconds() * 1000 + d.getMilliseconds()) + 50);
+}
+tick();
 
 // ---------------- hero gradient ----------------
 let field = null;
 const startField = () => {
   if (field) return;
+  const colors = colourway(mood);
   field = grainient(document.getElementById("field"), {
-    // graphite holds the middle where the line sits; the spectrum blooms in from the far corner
-    colors: innerWidth > innerHeight
-      ? ["#141517", "#16171a", "#18191d", "#1c1c24", "#2b2450", A.violet, A.aqua, A.mint]
-      : ["#141517", "#17181b", "#1d1c26", "#2b2450", A.violet, A.aqua, A.mint],   // tall screens: the bloom rises from the bottom
-    type: "linear", angle: innerWidth > innerHeight ? 140 : 170, flow: 1, softness: 1, silk: 0.3, grainAmount: 0.07, contrast: 0.95, saturation: 0.85, intro: !still,
+    // graphite holds the middle where the line sits; the day's colour blooms in from the far corner
+    colors, type: "linear", angle: innerWidth > innerHeight ? 140 : 170, flow: 1, softness: 1, silk: 0.3, grainAmount: 0.07, contrast: 0.95, saturation: 0.85, intro: !still,
   });
+  field.colors = colors;
 };
 
 // ---------------- the logo: big in the middle for the intro, then small in the top-left corner ----------------
@@ -234,7 +282,7 @@ function render() {
   hits = INDEX.filter((x) => !term || [x.name, x.kind, x.line || "", x.keys].join(" ").toLowerCase().includes(term));
   cursor = Math.min(cursor, Math.max(hits.length - 1, 0));
   results.innerHTML = hits.length
-    ? hits.map((x, i) => `<li><a href="${x.go}" role="option" aria-selected="${i === cursor}" data-i="${i}" style="--a:${x.accent}"${x.ext ? ' target="_blank" rel="noopener"' : ""}><i></i><b>${x.name}</b><small>${x.hint}</small></a></li>`).join("")
+    ? hits.map((x, i) => `<li><a href="${x.go}" role="option" aria-selected="${i === cursor}" data-i="${i}"${x.ext ? ' target="_blank" rel="noopener"' : ""}><i></i><b>${x.name}</b><small>${x.hint}</small></a></li>`).join("")
     : `<li class="none">Nothing called “${q.value.trim()}” here.</li>`;
 }
 function openSearch() {
@@ -264,17 +312,17 @@ addEventListener("pointerdown", (e) => { if (!panel.hidden && !panel.contains(e.
 
 // ---------------- navigation wheel ----------------
 const nav = document.getElementById("nav");
-const ITEM = Object.fromEntries([{ id: "home", name: "home", accent: "#f2f2f0" }, ...PROJECTS, ...ELSEWHERE].map((x) => [x.id, { label: x.name.toLowerCase(), accent: x.accent }]));
-let LABELS = IDS.map((id) => ITEM[id].label), ACCENTS = IDS.map((id) => ITEM[id].accent);
+const ITEM = Object.fromEntries([{ id: "home", name: "home" }, ...PROJECTS, ...ELSEWHERE].map((x) => [x.id, { label: x.name.toLowerCase() }]));
+let LABELS = IDS.map((id) => ITEM[id].label);
 const phone = matchMedia("(max-width: 760px)");
 const dots = document.getElementById("dots");
-const paintDots = () => { dots.innerHTML = ACCENTS.map((c) => `<i style="--c:${c}"></i>`).join(""); };
+const paintDots = () => { dots.innerHTML = IDS.map(() => "<i></i>").join(""); };
 paintDots();
 // the wheel lists the projects in the order the cards are in
 function syncOrder() {
   const was = IDS[wheel.index];
   IDS = ["home", ...[...cardsEl.children].map((c) => c.dataset.id), ...ELSEWHERE.map((e) => e.id)];
-  LABELS = IDS.map((id) => ITEM[id].label); ACCENTS = IDS.map((id) => ITEM[id].accent);
+  LABELS = IDS.map((id) => ITEM[id].label);
   wheel.setItems(LABELS); paintDots();
   show(IDS.indexOf(cardsEl.querySelector(".dragging")?.dataset.id ?? was));
 }
@@ -282,12 +330,11 @@ let busy = false;                 // the reader has the wheel in hand: the page 
 let lockSync = false, unlock = 0, fold = 0, back = 0;
 const wheel = optionWheel(document.getElementById("wheel"), {
   items: LABELS, defaultSelected: 0, label: "Sections",
-  textColor: "#8e8e8a", activeColor: ACCENTS[0], fontSize: 1.05, spacing: 1.7, tilt: phone.matches ? 2.5 : 7, blur: phone.matches ? 0.5 : 1.4, fade: phone.matches ? 0.11 : 0.2, minOpacity: phone.matches ? 0.25 : 0.12, inset: phone.matches ? 34 : 26, smoothing: 180,
-  onChange: (i) => wheel && wheel.setActiveColor(ACCENTS[i]),   // turning the wheel only browses
+  textColor: "#8e8e8a", activeColor: "var(--mood)", fontSize: 1.05, spacing: 1.7, tilt: phone.matches ? 2.5 : 7, blur: phone.matches ? 0.5 : 1.4, fade: phone.matches ? 0.11 : 0.2, minOpacity: phone.matches ? 0.25 : 0.12, inset: phone.matches ? 34 : 26, smoothing: 180,
+  // turning the wheel only browses
   onPick: (i) => goTo(i, true),                                  // a click, tap or Enter opens the section
 });
 function mark(i) {
-  wheel.setActiveColor(ACCENTS[i]);
   [...dots.children].forEach((d, k) => d.classList.toggle("on", k === i));
 }
 function show(i) { if (i !== wheel.index) wheel.select(i, { silent: true }); mark(i); }

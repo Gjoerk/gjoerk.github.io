@@ -9,6 +9,8 @@
   --snappy: cubic-bezier(.2, .9, .25, 1);
   --spring: cubic-bezier(.34, 1.4, .64, 1);
   --nav-w: clamp(150px, 15vw, 230px);
+  --mood: #6f4cff;
+  --edge: clamp(20px, 2vw, 32px);   /* the logo's distance from the edges */
 }
 * { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; background: var(--g1); scroll-behavior: smooth; }
@@ -47,7 +49,8 @@ html.intro:not(.field-in) .field { opacity: 0; }
 #results { list-style: none; margin: 6px 0 0; padding: 0; max-height: min(52vh, 420px); overflow-y: auto; }
 #results li a { display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 6px 12px; border-radius: 12px; transition: background-color .15s; }
 #results li a[aria-selected="true"], #results li a:hover { background: var(--g3); }
-#results i { flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--a); }
+#results i { flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--ink-3); }
+#results a[aria-selected="true"] i { background: var(--mood); }
 #results b { font-weight: 500; }
 #results small { margin-left: auto; color: var(--ink-3); font-size: 14px; white-space: nowrap; }
 #results .none { padding: 14px 12px; color: var(--ink-3); font-size: 15px; }
@@ -72,6 +75,16 @@ html.ready .nav { opacity: 1; }
 .hero h1 { position: relative; margin: 0; font-size: 18px; font-weight: 400; letter-spacing: -.005em; color: var(--ink);
   opacity: 0; transform: translateY(10px); transition: opacity 1s var(--ease) .35s, transform 1.1s var(--ease) .35s; }
 html.ready .hero h1 { opacity: 1; transform: none; }
+/* hero corners: change mood (top right), the clock (bottom left), both as far from the edges as the logo */
+.mood, .clock { position: absolute; z-index: 2; opacity: 0; transition: opacity 1s var(--ease) .6s, color .2s, background-color .2s; }
+html.ready .mood, html.ready .clock { opacity: 1; }
+.mood { top: calc(var(--edge) - var(--mood-lift, 3px)); right: var(--edge);   /* centred on the logo's height */
+   display: inline-flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 14px 0 12px; border: 0; border-radius: 999px; cursor: pointer;
+  font-size: 14px; letter-spacing: -.005em; color: var(--ink-2); background: rgba(255, 255, 255, .05); box-shadow: inset 0 0 0 1px var(--hair); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
+.mood i { width: 8px; height: 8px; border-radius: 50%; background: var(--mood); transition: background-color .6s var(--ease); }
+.mood:hover { color: var(--ink); background: rgba(255, 255, 255, .09); }
+.clock { left: var(--edge); bottom: var(--edge); font-size: 15px; color: var(--ink-2); }
+.copy { position: relative; z-index: 2; margin: -56px 0 0; height: 56px; display: grid; place-items: center; color: var(--ink-3); font-size: 13px; pointer-events: none; }
 
 /* ---------------- projects: one screen of reflective cards ---------------- */
 .wall { position: relative; height: 100svh; min-height: 520px; display: grid; align-content: center; justify-items: center; overflow: hidden;
@@ -87,7 +100,7 @@ html.ready .hero h1 { opacity: 1; transform: none; }
 .card .reflective-card__value { font-size: clamp(11px, .8vw, 13px); color: var(--rc-muted); }
 /* picked from the wheel: bigger and glowing in its colour, the rest step back */
 .card.lit { transform: scale(1.09); z-index: 3; }
-.card.lit .reflective-card__body { box-shadow: 0 0 0 1px var(--a), 0 0 28px 2px color-mix(in srgb, var(--a) 55%, transparent), 0 30px 60px -24px rgba(0, 0, 0, .9); }
+.card.lit .reflective-card__body { box-shadow: 0 0 0 1px var(--mood), 0 0 28px 2px color-mix(in srgb, var(--mood) 55%, transparent), 0 30px 60px -24px rgba(0, 0, 0, .9); }
 .card.back { opacity: .5; filter: saturate(.6); }
 @media (hover: hover) { .card:not(.lit):not(.dragging):hover { transform: translateY(-3px); } }
 .card.dragging { z-index: 10; cursor: grabbing; transition: none; }
@@ -98,12 +111,10 @@ html.ready .hero h1 { opacity: 1; transform: none; }
 .band__line { position: relative; font-size: 18px; font-weight: 400; letter-spacing: -.005em; padding: 10px 4px; text-shadow: 0 0 18px rgba(20, 21, 23, .6); }
 .band:focus-visible { outline-offset: -6px; }
 .band--makerworld .band__line { text-shadow: 0 0 14px rgba(20, 21, 23, .9), 0 0 4px rgba(20, 21, 23, .8), 0 1px 30px rgba(20, 21, 23, .7); }
-footer { display: flex; flex-wrap: wrap; gap: 8px 24px; justify-content: center; padding: 20px clamp(24px, 5vw, 80px) calc(20px + env(safe-area-inset-bottom)); background: var(--g0); color: var(--ink-3); font-size: 15px; border-top: 1px solid var(--hair); }
-footer a { display: inline-flex; align-items: center; min-height: 44px; color: var(--ink-2); } footer a:hover { color: var(--ink); }
 
 /* ---------------- phone ---------------- */
 @media (max-width: 760px) {
-  :root { --nav-w: 22px; }
+  :root { --nav-w: 22px; --edge: 18px; --mood-lift: 6px; }
   .wall { padding: 64px 0 24px 30px; }
   .cards { display: flex; gap: 14px; width: 100%; overflow-x: auto; scroll-snap-type: x mandatory; padding: 24px 12vw 24px 4px; scrollbar-width: none; }
   .cards::-webkit-scrollbar { display: none; }
@@ -114,8 +125,8 @@ footer a { display: inline-flex; align-items: center; min-height: 44px; color: v
   /* the wheel folds into seven dots on the left edge; touching them opens it */
   .nav { width: 34px; height: 60vh; }
   .dots { display: flex; flex-direction: column; justify-content: center; gap: 12px; position: absolute; left: 12px; top: 0; bottom: 0; transition: opacity .3s; }
-  .dots i { width: 8px; height: 8px; border-radius: 50%; background: var(--c); opacity: .45; transition: transform .35s var(--spring), opacity .3s; }
-  .dots i.on { opacity: 1; transform: scale(1.6); }
+  .dots i { width: 8px; height: 8px; border-radius: 50%; background: var(--ink-3); opacity: .6; transition: transform .35s var(--spring), opacity .3s; }
+  .dots i.on { opacity: 1; background: var(--mood); transform: scale(1.6); }
   .wheel-wrap { opacity: 0; pointer-events: none; transition: opacity .3s var(--ease), transform .5s var(--spring); }
   .nav.is-active { width: 82vw; }
   .nav.is-active::before { content: ""; position: absolute; inset: -20vh 0; background: rgba(20, 21, 23, .82); -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px); border-radius: 0 28px 28px 0; }
