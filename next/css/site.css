@@ -18,28 +18,18 @@ a { color: inherit; text-decoration: none; }
 button { font: inherit; color: inherit; }
 :focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
 
-/* ---------------- intro ---------------- */
-#intro { position: fixed; inset: 0; z-index: 100; background: var(--g0); display: grid; place-items: center; transition: opacity .9s var(--ease); }
-.prism-bg { position: absolute; inset: 0; opacity: 0; transform: scale(.96); transition: opacity .8s var(--ease), transform 1.4s var(--ease); }
-.prism-bg.on { opacity: 1; transform: none; }
-.board { position: relative; }
-/* glass tiles: frosted, the prism glows through them */
-.board .split-flap-text__tile { background: linear-gradient(180deg, rgba(255, 255, 255, .16), rgba(255, 255, 255, .05)); -webkit-backdrop-filter: blur(14px) saturate(160%); backdrop-filter: blur(14px) saturate(160%);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .35), inset 0 -1px 0 rgba(255, 255, 255, .06), 0 10px 26px -10px rgba(0, 0, 0, .5); }
-.board .split-flap-text__half, .board .split-flap-text__flap { background: linear-gradient(180deg, rgba(255, 255, 255, .07), rgba(255, 255, 255, .02)); }
-.board .split-flap-text__half--bottom, .board .split-flap-text__flap--back { background: linear-gradient(0deg, rgba(255, 255, 255, .06), rgba(255, 255, 255, .015)); }
-.board .split-flap-text__tile::after { border-color: rgba(255, 255, 255, .18); box-shadow: none; }
-.board .split-flap-text__char { text-shadow: 0 1px 12px rgba(0, 0, 0, .35); }
-html.skip-intro #intro { display: none; }
-#intro.out { opacity: 0; pointer-events: none; }
-.board { transition: opacity .6s var(--ease), filter .6s var(--ease), transform .8s var(--ease); }
-.board.out { opacity: 0; filter: blur(12px); transform: scale(.96); }
-.split-flap-text { font-family: "Geist Mono", ui-monospace, monospace; font-weight: 700; letter-spacing: 0; }
-/* ---------------- chrome logo, top left ---------------- */
-.mark { position: fixed; z-index: 70; left: clamp(10px, 2vw, 28px); top: clamp(8px, 2vh, 24px); width: clamp(96px, 9vw, 150px); aspect-ratio: 2.27; opacity: 0; transition: opacity .8s var(--ease) .4s; }
-html.ready .mark { opacity: 1; }
+/* ---------------- intro: only the chrome logo ----------------
+   the logo is rendered big and scaled down into the corner, so it stays sharp at both sizes.
+   app.js sets --cx/--cy (centred), --tx/--ty/--k (corner) */
+.mark { position: fixed; z-index: 70; left: 0; top: 0; width: var(--mark-w, 440px); aspect-ratio: 2.27; transform-origin: 0 0;
+  transform: translate(var(--tx, 24px), var(--ty, 24px)) scale(var(--k, .2)); transition: transform 1.05s cubic-bezier(.65, 0, .2, 1), opacity .7s var(--ease); }
 .mark .chrome { display: block; width: 100%; height: 100%; }
-.mark:focus-visible { outline-offset: 6px; border-radius: 12px; }
+.mark:focus-visible { outline-offset: 6px; border-radius: 40px; }
+html.intro .mark { transform: translate(var(--cx, 0px), var(--cy, 0px)) scale(.9); opacity: 0; pointer-events: none; transition: transform 1.2s cubic-bezier(.2, .9, .25, 1), opacity .8s var(--ease); }
+html.intro.logo-in .mark { transform: translate(var(--cx, 0px), var(--cy, 0px)) scale(1); opacity: 1; }
+html:not(.ready):not(.intro) .mark { opacity: 0; }
+/* the hero background fades in underneath */
+html.intro:not(.field-in) .field { opacity: 0; }
 
 /* ---------------- search ---------------- */
 #search { position: fixed; z-index: 105; left: 50%; top: 18vh; width: min(480px, calc(100vw - 32px)); margin-left: calc(min(480px, calc(100vw - 32px)) / -2);
@@ -60,7 +50,7 @@ html.ready .mark { opacity: 1; }
 #results .none { padding: 14px 12px; color: var(--ink-3); font-size: 15px; }
 
 /* ---------------- navigation wheel ---------------- */
-.nav { position: fixed; z-index: 60; left: 0; top: 50%; height: 70vh; width: var(--nav-w); transform: translateY(-50%); opacity: 0; transition: opacity .8s var(--ease); }
+.nav { position: fixed; z-index: 60; left: 0; top: 50%; height: 70vh; width: var(--nav-w); transform: translateY(-50%); opacity: 0; transition: opacity .9s var(--ease) .15s; }
 html.ready .nav { opacity: 1; }
 .wheel-wrap { position: absolute; inset: 0; transform-origin: 0 50%; transition: transform .5s var(--spring); }
 .nav:hover .wheel-wrap, .nav.is-active .wheel-wrap, .nav:has(:focus-visible) .wheel-wrap { transform: scale(var(--grow, 1.5)); }
@@ -75,7 +65,7 @@ html.ready .nav { opacity: 1; }
 
 /* ---------------- hero ---------------- */
 .hero { position: relative; height: 100svh; display: grid; place-items: center; overflow: hidden; background: var(--g0); }
-.field { position: absolute; inset: 0; }
+.field { position: absolute; inset: 0; transition: opacity 2.6s var(--ease); }
 .hero h1 { position: relative; margin: 0; font-size: 18px; font-weight: 400; letter-spacing: -.005em; color: var(--ink);
   opacity: 0; transform: translateY(10px); transition: opacity 1s var(--ease) .35s, transform 1.1s var(--ease) .35s; }
 html.ready .hero h1 { opacity: 1; transform: none; }
@@ -102,14 +92,8 @@ html.ready .hero h1 { opacity: 1; transform: none; }
 /* ---------------- elsewhere: soundcloud, makerworld ---------------- */
 .band { position: relative; display: grid; place-items: center; height: 100svh; min-height: 480px; overflow: hidden; background: var(--g0); color: var(--ink); cursor: pointer; isolation: isolate; }
 .band__bg { position: absolute; inset: 0; z-index: -1; }
-.band__line { position: relative; font-size: 18px; font-weight: 400; letter-spacing: -.005em; padding: 10px 4px; transition: letter-spacing .5s var(--ease), color .3s; }
-.band__line::after { content: ""; position: absolute; left: 4px; right: 4px; bottom: 6px; height: 1px; background: currentColor; transform: scaleX(0); transform-origin: left; transition: transform .5s var(--ease); }
-.band:focus-visible .band__line::after { transform: none; }
-@media (hover: hover) { .band:hover .band__line::after { transform: none; } }
+.band__line { position: relative; font-size: 18px; font-weight: 400; letter-spacing: -.005em; padding: 10px 4px; text-shadow: 0 0 18px rgba(20, 21, 23, .6); }
 .band:focus-visible { outline-offset: -6px; }
-/* the model sits in the middle; the line goes under it */
-.band--makerworld { place-items: end center; padding-bottom: 16svh; }
-.band--makerworld .band__line { text-shadow: 0 0 18px #141517, 0 0 6px #141517; }
 footer { display: flex; flex-wrap: wrap; gap: 8px 24px; justify-content: flex-end; padding: 20px clamp(24px, 5vw, 80px) calc(20px + env(safe-area-inset-bottom)); background: var(--g0); color: var(--ink-3); font-size: 15px; border-top: 1px solid var(--hair); }
 footer a { display: inline-flex; align-items: center; min-height: 44px; color: var(--ink-2); } footer a:hover { color: var(--ink); }
 
@@ -123,7 +107,6 @@ footer a { display: inline-flex; align-items: center; min-height: 44px; color: v
   .card .reflective-card__name { font-size: 26px; }
   .card .reflective-card__status { font-size: 13px; }
   .card.lit { transform: scale(1.03); }
-  .mark { width: 84px; }
   /* the wheel folds into seven dots on the left edge; touching them opens it */
   .nav { width: 34px; height: 60vh; }
   .dots { display: flex; flex-direction: column; justify-content: center; gap: 12px; position: absolute; left: 12px; top: 0; bottom: 0; transition: opacity .3s; }

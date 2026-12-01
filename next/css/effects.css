@@ -1,18 +1,4 @@
-/* Prism, Light Rays and Metallic Paint containers, from React Bits (reactbits.dev, MIT + Commons Clause, (c) David Haz). */
-.prism {
-  position: relative;
-  width: 100%;
-  height: 100%;
-  overflow: hidden;
-}
-
-.prism-canvas {
-  position: absolute;
-  inset: 0;
-  display: block;
-  width: 100%;
-  height: 100%;
-}
+/* Metallic Paint, Beams, Gradient Waves, Topography containers, from React Bits (reactbits.dev, MIT + Commons Clause, (c) David Haz). */
 .metallic-paint {
   position: relative;
   width: 100%;
@@ -28,4 +14,5 @@
 /* Beams, Gradient Waves, Dither Veil (React Bits) */
 .beams-container, .gradient-waves-container { position: relative; width: 100%; height: 100%; overflow: hidden; }
 .beams-canvas, .gradient-waves-canvas { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }
-.dither-veil { position: relative; width: 100%; height: 100%; overflow: hidden; touch-action: pan-y; }
+.topography-container { position: relative; width: 100%; height: 100%; overflow: hidden; }
+.topography-canvas { display: block; width: 100%; height: 100%; }

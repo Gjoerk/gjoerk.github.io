@@ -1,10 +1,9 @@
-import { splitFlap } from "./splitflap.js";
 import { grainient } from "./grainient.js";
 import { optionWheel } from "./wheel.js";
 import { reflectiveCard } from "./reflective.js";
-import { prism } from "./prism.js";
 import { beams } from "./beams.js";
 import { gradientWaves } from "./waves.js";
+import { topography } from "./topography.js";
 import { metallicPaint } from "./metallic.js";
 
 const root = document.documentElement;
@@ -12,7 +11,6 @@ const still = root.classList.contains("still");
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // the seven accents
-const PALETTE7 = ["#ff2d6f", "#ff5a1f", "#ffd60a", "#c6ff1a", "#2bf5a8", "#00d4ff", "#6f4cff"];
 const A = { flare: "#ff2d6f", ember: "#ff5a1f", solar: "#ffd60a", volt: "#c6ff1a", mint: "#2bf5a8", aqua: "#00d4ff", violet: "#6f4cff" };
 
 // ---------------- content ----------------
@@ -68,40 +66,54 @@ new IntersectionObserver((es, obs) => {
   beams(document.getElementById("beams"), { color: "#d9d9d4", beamWidth: 150, rotation: 28, speed: still ? 0 : 0.5, glow: 0.35, brightness: 0.9, fillLight: 0.15, grain: 0.25, opacity: 0.24, mouseInteraction: false, intro: !still, paused: still });
 }, { threshold: 0.2 }).observe(wall);
 
-// reorder by dragging (mouse and pen): the card follows the pointer, the others make room
+// reorder by dragging (mouse and pen): the card follows the pointer, the others make room.
+// The grid's slots are measured once when the drag starts (layout positions, so running
+// animations can't confuse them); the card moves to whichever slot its centre is nearest.
 let dragged = false;
+const centre = (c) => ({ x: c.offsetLeft + c.offsetWidth / 2, y: c.offsetTop + c.offsetHeight / 2 });
+function moveCard(card, to) {
+  const others = [...cardsEl.children].filter((c) => c !== card);
+  const box = cardsEl.getBoundingClientRect();
+  // where every other card is on screen right now, mid-animation included
+  const before = new Map(others.map((c) => { const r = c.getBoundingClientRect(); return [c, { x: r.left + r.width / 2 - box.left, y: r.top + r.height / 2 - box.top }]; }));
+  others.forEach((c) => c.getAnimations().forEach((a) => a.id === "make-room" && a.cancel()));
+  cardsEl.insertBefore(card, others[to] || null);
+  if (!still) others.forEach((c) => {
+    const a = before.get(c), b = centre(c), dx = a.x - b.x, dy = a.y - b.y;
+    if (Math.abs(dx) + Math.abs(dy) > 1) c.animate([{ translate: `${dx}px ${dy}px` }, { translate: "0px 0px" }], { id: "make-room", duration: 420, easing: "cubic-bezier(.3, 1.25, .5, 1)" });
+  });
+  syncOrder();
+}
 cardsEl.addEventListener("dragstart", (e) => e.preventDefault());
 cardsEl.addEventListener("pointerdown", (e) => {
   const card = e.target.closest(".card");
-  if (!card || e.pointerType === "touch" || e.button !== 0) return;
-  const sx = e.clientX, sy = e.clientY, ol = card.offsetLeft, ot = card.offsetTop;
-  let moving = false;
-  const flip = (fn) => {
-    const others = [...cardsEl.children].filter((c) => c !== card);
-    const before = new Map(others.map((c) => [c, c.getBoundingClientRect()]));
-    fn();
-    if (still) return;
-    others.forEach((c) => { const a = before.get(c), b = c.getBoundingClientRect(); if (a.left !== b.left || a.top !== b.top) c.animate([{ transform: `translate(${a.left - b.left}px, ${a.top - b.top}px)` }, { transform: "none" }], { duration: 420, easing: "cubic-bezier(.34, 1.3, .64, 1)" }); });
-  };
-  // offsetLeft/Top is the card's place in the grid, untouched by the drag transform
-  const place = (ev) => { card.style.transform = `translate(${ev.clientX - sx - (card.offsetLeft - ol)}px, ${ev.clientY - sy - (card.offsetTop - ot)}px) scale(1.04)`; };
+  if (!card || e.pointerType === "touch" || e.button !== 0 || phone.matches) return;
+  const sx = e.clientX, sy = e.clientY, home = centre(card);
+  const slots = [...cardsEl.children].map(centre);
+  let moving = false, ev0 = e;
+  // the card's centre stays under the same spot of the pointer, wherever its slot is now
+  const place = (ev) => { const now = centre(card); card.style.transform = `translate(${home.x + ev.clientX - sx - now.x}px, ${home.y + ev.clientY - sy - now.y}px) scale(1.04)`; };
   const move = (ev) => {
-    if (!moving) { if (Math.hypot(ev.clientX - sx, ev.clientY - sy) < 6) return; moving = true; dragged = true; card.classList.add("dragging"); card.setPointerCapture(e.pointerId); }
-    place(ev);
-    // the card under the pointer makes room for the dragged one
-    const over = [...cardsEl.children].find((c) => { if (c === card) return false; const b = c.getBoundingClientRect(); return ev.clientX > b.left && ev.clientX < b.right && ev.clientY > b.top && ev.clientY < b.bottom; });
-    if (over) {
-      const list = [...cardsEl.children], from = list.indexOf(card), to = list.indexOf(over);
-      flip(() => cardsEl.insertBefore(card, from < to ? over.nextSibling : over));
-      place(ev);
+    ev0 = ev;
+    if (!moving) {
+      if (Math.hypot(ev.clientX - sx, ev.clientY - sy) < 6) return;
+      moving = true; dragged = true; highlight(null); card.classList.add("dragging"); document.body.classList.add("is-dragging");
     }
+    const cx = home.x + ev.clientX - sx, cy = home.y + ev.clientY - sy;
+    const from = [...cardsEl.children].indexOf(card);
+    const dist = slots.map((s) => Math.hypot(s.x - cx, s.y - cy));
+    const to = dist.indexOf(Math.min(...dist));
+    // a little hysteresis, so the cards don't flicker on a border between two slots
+    if (to !== from && dist[to] < dist[from] - 14) moveCard(card, to);
+    place(ev);
   };
   const up = () => {
     removeEventListener("pointermove", move); removeEventListener("pointerup", up); removeEventListener("pointercancel", up);
     if (!moving) return;
     const from = card.style.transform;
-    card.style.transform = ""; card.classList.remove("dragging");
-    if (!still) card.animate([{ transform: from }, { transform: "none" }], { duration: 380, easing: "cubic-bezier(.34, 1.3, .64, 1)" });
+    card.style.transform = ""; card.classList.remove("dragging"); document.body.classList.remove("is-dragging");
+    if (!still) card.animate([{ transform: from }, { transform: "none" }], { duration: 380, easing: "cubic-bezier(.3, 1.25, .5, 1)" });
+    here = card.dataset.id; sync(true);
     setTimeout(() => { dragged = false; }, 0);
   };
   addEventListener("pointermove", move); addEventListener("pointerup", up); addEventListener("pointercancel", up);
@@ -129,8 +141,7 @@ const bands = ELSEWHERE.map((e) => {
 });
 const BAND_FX = {
   soundcloud: (el) => gradientWaves(el, { horizonColor: A.violet, waveColor: A.ember, crestColor: "#ffd9b8", backgroundColor: "#141517", speed: still ? 0 : 0.3, amplitude: 2.2, brightness: 0.85, grain: 0.12, sheen: 0.2, intro: !still, paused: still, mouseStrength: 0.4 }),
-  // loaded on demand (it needs ogl from the CDN), so nothing else waits on it
-  makerworld: (el) => import("./dither.js").then(({ ditherVeil }) => ditherVeil(el, { src: "img/ring.jpg", fit: "contain", pattern: "floyd", pixelSize: 3, levels: 2, palette: "duotone", inkColor: "#141517", paperColor: A.mint, rimColor: A.mint, rim: 0.25, revealRadius: 170, contrast: 1.25, wander: !still })).catch(() => el.classList.add("plain")),
+  makerworld: (el) => topography(el, { color: A.mint, lineCount: 26, lineWidth: 1.1, elevation: 1.1, speed: still ? 0 : 0.18, glow: 0.45, brightness: 0.85, fog: 0.45, depthOfField: 0.35, mouseStrength: 0.5, clickEffect: "pulse", intro: !still }),
 };
 bands.forEach((b) => new IntersectionObserver((es, obs) => { if (es.some((e) => e.isIntersecting)) { obs.disconnect(); BAND_FX[b.id](b.querySelector(".band__bg")); } }, { rootMargin: "25% 0px" }).observe(b));
 
@@ -138,7 +149,7 @@ const foot = document.createElement("footer");
 foot.innerHTML = `<span style="display:inline-flex;align-items:center;min-height:44px">© ${new Date().getFullYear()} Gabriel Schwarz</span>`;
 document.body.append(foot);
 
-const IDS = ["home", ...PROJECTS.map((p) => p.id), ...ELSEWHERE.map((e) => e.id)];
+let IDS = ["home", ...PROJECTS.map((p) => p.id), ...ELSEWHERE.map((e) => e.id)];
 
 // ---------------- hero gradient ----------------
 let field = null;
@@ -153,36 +164,48 @@ const startField = () => {
   });
 };
 
-// ---------------- the site appears ----------------
-let shownAt = 0;
-// the logo in chrome, top left; it leans toward the pointer
+// ---------------- the logo: big in the middle for the intro, then small in the top-left corner ----------------
+// It is rendered at its big size and scaled down into the corner, so it stays sharp in both places.
 const logoMark = document.getElementById("mark");
-function showLogo() { if (!logoMark.dataset.on) { logoMark.dataset.on = 1; metallicPaint(logoMark.querySelector(".chrome"), { imageSrc: "../logo.png", color: "#ffffff", scale: 0.86, mouseTilt: 1, speed: 0.6, density: 2, distortion: 0.07, dispersion: 0.3 }); } }
+const FILL = 0.86, RATIO = 2.27;   // share of its box the logo fills (metallicPaint scale), the logo's aspect ratio
+function placeLogo() {
+  const W = innerWidth, H = innerHeight, small = W < 760;
+  const big = Math.min(W * (small ? 0.64 : 0.3), H * 0.5, 440) / FILL;          // box width while centred
+  const seen = small ? 56 : Math.round(Math.max(60, Math.min(84, W * 0.048)));  // visible width in the corner
+  const gap = small ? 18 : Math.round(Math.max(20, Math.min(32, W * 0.02)));    // same distance from the left and the top edge
+  const k = seen / (big * FILL), inset = (big * (1 - FILL)) / 2;
+  const s = logoMark.style;
+  s.setProperty("--mark-w", big + "px");
+  s.setProperty("--k", k);
+  s.setProperty("--tx", gap - k * inset + "px");
+  s.setProperty("--ty", gap - (k * inset) / RATIO + "px");
+  s.setProperty("--cx", (W - big) / 2 + "px");
+  s.setProperty("--cy", (H - big / RATIO) / 2 + "px");
+}
+placeLogo();
+addEventListener("resize", placeLogo);
+function showLogo() { if (!logoMark.dataset.on) { logoMark.dataset.on = 1; metallicPaint(logoMark.querySelector(".chrome"), { imageSrc: "../logo.png", color: "#ffffff", scale: FILL, mouseTilt: 1, speed: 0.6, density: 2, distortion: 0.07, dispersion: 0.3, intro: !still }); } }
+
+// ---------------- the site appears ----------------
 function showSite() {
-  showLogo();
-  shownAt = performance.now();
-  root.classList.remove("intro");
+  showLogo(); startField();
+  root.classList.remove("intro", "logo-in");
   root.classList.add("ready");
-  startField();
 }
-
 async function intro() {
-  // the split-flap board spells the address, then opens onto the site
-  const board = document.getElementById("board");
-  const glow = prism(document.getElementById("prism"), { animationType: "rotate", glow: 1.6, colors: PALETTE7, scale: innerWidth < 760 ? 1.15 : 2.4, timeScale: 0.5, hoverStrength: 1.5, intro: false });
-  requestAnimationFrame(() => document.getElementById("prism").classList.add("on"));
-  const n = 18, gap = innerWidth < 760 ? 3 : 6;
-  const size = Math.max(16, Math.min(64, (Math.min(innerWidth - 48, 1100) - gap * (n - 1)) / (n * 0.78)));
-  await splitFlap(board, { text: "gabrielschwarz.com", fontSize: size, gap, tileRadius: Math.max(4, size * 0.13), tileColor: "#2a2b30", textColor: "#f2f2f0" });
-  await wait(1200);
-  board.classList.add("out");
-  document.getElementById("intro").classList.add("out");
+  // the hero background fades in slowly; the chrome logo rises in the middle and leans toward the pointer,
+  // then glides into the top-left corner while the rest of the site appears
+  showLogo(); startField();
+  requestAnimationFrame(() => root.classList.add("field-in"));
+  await wait(150);
+  root.classList.add("logo-in");   // the chrome pours in (about 1.6 s)
+  await wait(1850);
+  root.classList.remove("intro", "logo-in");
+  await wait(420);
   showSite();
-  setTimeout(() => { glow.destroy(); document.getElementById("intro").remove(); }, 950);
 }
-
 if (root.classList.contains("intro")) intro();
-else { document.getElementById("intro").remove(); showSite(); }
+else showSite();
 
 // ---------------- search ----------------
 const panel = document.getElementById("search"), q = document.getElementById("q"), results = document.getElementById("results");
@@ -226,11 +249,20 @@ addEventListener("pointerdown", (e) => { if (!panel.hidden && !panel.contains(e.
 
 // ---------------- navigation wheel ----------------
 const nav = document.getElementById("nav");
-const LABELS = ["home", ...PROJECTS.map((p) => p.name.toLowerCase()), ...ELSEWHERE.map((e) => e.name.toLowerCase())];
-const ACCENTS = ["#f2f2f0", ...PROJECTS.map((p) => p.accent), ...ELSEWHERE.map((e) => e.accent)];
+const ITEM = Object.fromEntries([{ id: "home", name: "home", accent: "#f2f2f0" }, ...PROJECTS, ...ELSEWHERE].map((x) => [x.id, { label: x.name.toLowerCase(), accent: x.accent }]));
+let LABELS = IDS.map((id) => ITEM[id].label), ACCENTS = IDS.map((id) => ITEM[id].accent);
 const phone = matchMedia("(max-width: 760px)");
 const dots = document.getElementById("dots");
-dots.innerHTML = ACCENTS.map((c) => `<i style="--c:${c}"></i>`).join("");
+const paintDots = () => { dots.innerHTML = ACCENTS.map((c) => `<i style="--c:${c}"></i>`).join(""); };
+paintDots();
+// the wheel lists the projects in the order the cards are in
+function syncOrder() {
+  const was = IDS[wheel.index];
+  IDS = ["home", ...[...cardsEl.children].map((c) => c.dataset.id), ...ELSEWHERE.map((e) => e.id)];
+  LABELS = IDS.map((id) => ITEM[id].label); ACCENTS = IDS.map((id) => ITEM[id].accent);
+  wheel.setItems(LABELS); paintDots();
+  show(IDS.indexOf(cardsEl.querySelector(".dragging")?.dataset.id ?? was));
+}
 let busy = false;                 // the reader has the wheel in hand: the page doesn't steer it
 let lockSync = false, unlock = 0, fold = 0, back = 0;
 const wheel = optionWheel(document.getElementById("wheel"), {
