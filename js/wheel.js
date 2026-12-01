@@ -74,11 +74,12 @@ export function optionWheel(root, {
   };
   const start = () => { if (raf != null) cancelAnimationFrame(raf); last = performance.now(); raf = requestAnimationFrame(frame); };
 
-  const apply = (value, snap, silent) => {
+  const apply = (value, snap, silent, instant) => {
     let v = value;
     if (!cfg.loop) v = Math.min(Math.max(v, 0), Math.max(cfg.count - 1, 0));
     if (snap) v = Math.round(v);
     target = v;
+    if (instant) pos = v;   // under a finger the wheel follows directly, no easing lag
     const idx = ((Math.round(v) % cfg.count) + cfg.count) % cfg.count;
     if (idx !== selected) { selected = idx; mark(); if (!silent) onChange?.(idx, items[idx]); }
     start();
@@ -92,15 +93,20 @@ export function optionWheel(root, {
   }, { passive: false });
   root.addEventListener("pointerdown", (e) => {
     if (!cfg.draggable) return;
-    drag = { y: e.clientY, start: target, id: e.pointerId }; dragMoved = false;
+    drag = { y: e.clientY, start: target, id: e.pointerId, touch: e.pointerType !== "mouse", vy: 0, ly: e.clientY, lt: e.timeStamp }; dragMoved = false;
   });
   root.addEventListener("pointermove", (e) => {
     if (!drag) return;
     const dy = e.clientY - drag.y;
     if (!dragMoved && Math.abs(dy) > 4) { dragMoved = true; root.setPointerCapture(drag.id); root.classList.add("option-wheel--dragging"); }
-    if (dragMoved) apply(drag.start - dy / cfg.rowH, false);
+    if (dragMoved) {
+      const dt = Math.max(1, e.timeStamp - drag.lt);
+      drag.vy = 0.8 * drag.vy + 0.2 * ((e.clientY - drag.ly) / dt); drag.ly = e.clientY; drag.lt = e.timeStamp;
+      apply(drag.start - dy / cfg.rowH, false, false, drag.touch);
+    }
   });
-  const end = () => { if (!drag) return; drag = null; root.classList.remove("option-wheel--dragging"); if (dragMoved) apply(target, true); };
+  // let go: a flick carries on a little (about 120 ms of travel), then it settles on an option
+  const end = () => { if (!drag) return; const fling = drag.touch ? (-drag.vy * 120) / cfg.rowH : 0; drag = null; root.classList.remove("option-wheel--dragging"); if (dragMoved) apply(target + Math.max(-3, Math.min(3, fling)), true); };
   root.addEventListener("pointerup", end); root.addEventListener("pointercancel", end);
   const clickItem = (i) => { if (dragMoved) return; apply(target + (i - Math.round(target)), true); onPick?.(i, items[i]); };
   root.addEventListener("keydown", (e) => {

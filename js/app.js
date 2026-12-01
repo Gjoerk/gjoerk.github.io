@@ -55,7 +55,7 @@ PROJECTS.forEach((p) => {
 });
 const cards = [...cardsEl.children];
 // the cards start (and play their arrival) when the section comes into view
-let cardFx = [];
+let cardFx = [], beamsFx = null;
 // bright chrome; a card takes the day's colour while it's under the mouse or picked (phone: the one in the middle)
 const CHROME = "#eef0f4";
 let hovered = null;
@@ -76,7 +76,7 @@ new IntersectionObserver((es, obs) => {
   cardFx = cards.map((c, k) => { const img = new Image(); img.src = `/img/projects/${PROJECTS[k].id}.webp`; return reflectiveCard(c, { image: img, tint: CHROME, grayscale: 1, blurStrength: 5, roughness: 0.16, shine: 1.6, glare: 0.9, radius: 22 }); });
   paintCards();
   // soft light beams behind the cards, kept faint
-  beams(document.getElementById("beams"), { color: "#d9d9d4", beamWidth: 150, rotation: 28, speed: still ? 0 : 0.5, glow: 0.35, brightness: 0.9, fillLight: 0.15, grain: 0, opacity: 0.24, mouseInteraction: false, dpr: SOFT, intro: !still, paused: still });
+  beamsFx = beams(document.getElementById("beams"), { color: "#d9d9d4", beamWidth: 150, rotation: 28, speed: still ? 0 : 0.5, glow: 0.35, brightness: 0.9, fillLight: 0.15, grain: 0, opacity: 0.24, mouseInteraction: false, dpr: SOFT, intro: !still, paused: still });
   addGrain(document.getElementById("beams"));
 }, { threshold: 0.2 }).observe(wall);
 
@@ -158,11 +158,12 @@ const BAND_FX = {
   soundcloud: (el) => waves(el, { dpr: touch ? 1.5 : undefined, lineColor: "#f2f2f0", backgroundColor: "#141517", opacity: 0.5, speed: still ? 0 : 1, intro: !still, paused: still }),
   makerworld: (el) => liquidChrome(el, { maxDevicePixelRatio: touch ? 1 : 2, color: "#7d8088", exposure: 0.6, speed: still ? 0 : 0.2, intro: !still }),
 };
+const bandFx = {};
 bands.forEach((b) => new IntersectionObserver((es, obs) => {
   if (!es.some((e) => e.isIntersecting)) return;
   obs.disconnect();
   const bg = b.querySelector(".band__bg");
-  BAND_FX[b.id](bg); addGrain(bg, b.id === "makerworld" ? "mid" : "dark");
+  bandFx[b.id] = BAND_FX[b.id](bg); addGrain(bg, b.id === "makerworld" ? "mid" : "dark");
 }, { rootMargin: "25% 0px" }).observe(b));
 
 // the copyright sits on the last screen; there is no footer
@@ -198,7 +199,7 @@ function colourway(id) {
   const dim = id === "violet" ? "#2b2450" : blend("#141517", lead, 0.24);
   return innerWidth > innerHeight
     ? ["#141517", "#16171a", "#18191d", hush, dim, lead, b, c]
-    : ["#141517", "#17181b", id === "violet" ? "#1d1c26" : blend("#1b1c1f", lead, 0.06), dim, lead, b, c];   // tall screens: the bloom rises from the bottom
+    : ["#141517", id === "violet" ? "#1d1c26" : blend("#1b1c1f", lead, 0.08), dim, lead, b, c];   // tall screens: the bloom rises from the bottom half
 }
 const DAILY = ORDER[(new Date().getDay() + 6) % 7];
 let mood = DAILY;
@@ -275,7 +276,7 @@ const startField = () => {
   const colors = colourway(mood);
   field = grainient(document.getElementById("field"), {
     // graphite holds the middle where the line sits; the day's colour blooms in from the far corner
-    colors, type: "linear", angle: innerWidth > innerHeight ? 140 : 170, flow: 1, softness: 1, silk: 0.3, grainAmount: 0.07, contrast: 0.95, saturation: 0.85, intro: !still,
+    colors, type: "linear", angle: innerWidth > innerHeight ? 140 : 160, flow: 1, softness: 1, silk: 0.3, grainAmount: 0.07, contrast: 0.95, saturation: 0.85, intro: !still,
   });
   field.colors = colors;
 };
@@ -300,7 +301,8 @@ function placeLogo() {
 }
 placeLogo();
 addEventListener("resize", placeLogo);
-function showLogo() { if (!logoMark.dataset.on) { logoMark.dataset.on = 1; metallicPaint(logoMark.querySelector(".chrome"), { imageSrc: "/logo.png", color: "#ffffff", scale: FILL, mouseTilt: 1, speed: 0.6, density: 2, distortion: 0.07, dispersion: 0.3, intro: !still }); } }
+let logoFx = null;
+function showLogo() { if (!logoMark.dataset.on) { logoMark.dataset.on = 1; logoFx = metallicPaint(logoMark.querySelector(".chrome"), { imageSrc: "/logo.png", color: "#ffffff", scale: FILL, mouseTilt: 1, speed: 0.6, density: 2, distortion: 0.07, dispersion: 0.3, intro: !still }); } }
 
 // ---------------- the site appears ----------------
 function showSite() {
@@ -412,12 +414,21 @@ function goTo(i, fromWheel) {
 
 // phone: a tap on the dots opens the wheel; it stays open while it's being touched,
 // folds after a pick, a tap elsewhere or a few quiet seconds
-function openWheel() { nav.classList.add("is-active"); busy = true; holdOpen(); }
+// while the wheel is open on a phone the animated backgrounds hold still, so the wheel gets the whole frame
+function calm(on) {
+  if (!phone.matches) return;
+  field?.set(on ? { speed: 0, grainAnimated: false } : { speed: 1, grainAnimated: true });
+  beamsFx?.set({ paused: on && !still ? true : still });
+  bandFx.soundcloud?.set({ paused: on || still });
+  bandFx.makerworld?.set({ speed: on || still ? 0 : 0.2 });
+  logoFx?.set({ paused: on });
+}
+function openWheel() { nav.classList.add("is-active"); busy = true; calm(true); holdOpen(); }
 function holdOpen() { clearTimeout(fold); fold = setTimeout(closeWheel, phone.matches ? 3200 : 1200); }
 function closeWheel() {
   clearTimeout(fold);
   if (!nav.classList.contains("is-active")) return;
-  nav.classList.remove("is-active"); busy = false; sync(true);
+  nav.classList.remove("is-active"); busy = false; calm(false); sync(true);
 }
 nav.addEventListener("pointerdown", (e) => {
   if (phone.matches && !nav.classList.contains("is-active")) { e.preventDefault(); openWheel(); return; }
@@ -425,7 +436,18 @@ nav.addEventListener("pointerdown", (e) => {
 });
 nav.addEventListener("pointermove", () => { if (nav.classList.contains("is-active")) holdOpen(); });
 nav.addEventListener("wheel", () => { if (nav.classList.contains("is-active")) holdOpen(); }, { passive: true });
-addEventListener("pointerdown", (e) => { if (nav.classList.contains("is-active") && !nav.contains(e.target)) closeWheel(); }, true);
+// a tap anywhere but on an option closes it (on a phone); that tap does nothing else
+let swallow = false, tapAt = null;
+addEventListener("pointerdown", (e) => {
+  if (!nav.classList.contains("is-active")) return;
+  if (!nav.contains(e.target)) { closeWheel(); swallow = true; setTimeout(() => { swallow = false; }, 450); return; }
+  tapAt = e.target.closest(".option-wheel__item") ? null : { x: e.clientX, y: e.clientY };
+}, true);
+addEventListener("pointerup", (e) => {
+  if (tapAt && phone.matches && Math.hypot(e.clientX - tapAt.x, e.clientY - tapAt.y) < 8) { closeWheel(); swallow = true; setTimeout(() => { swallow = false; }, 450); }
+  tapAt = null;
+}, true);
+addEventListener("click", (e) => { if (swallow) { swallow = false; e.preventDefault(); e.stopPropagation(); } }, true);
 
 // mouse: while the pointer is on the wheel it's the reader's; browsed but not picked,
 // it drifts back to what's on screen a moment after the pointer leaves
