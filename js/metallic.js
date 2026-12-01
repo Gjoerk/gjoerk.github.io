@@ -836,9 +836,9 @@ export function metallicPaint(container, {
     resizeObserver.observe(container);
 
     const visibility = new IntersectionObserver(entries => {
-      state.visible = entries.some(entry => entry.isIntersecting);
+      state.visible = entries.some(entry => entry.isIntersecting && entry.intersectionRatio > 0);
       if (state.visible) wake();
-    });
+    }, { threshold: [0, 0.01] });   // a screen that only touches the viewport edge counts as off
     visibility.observe(container);
 
     const onLost = event => {

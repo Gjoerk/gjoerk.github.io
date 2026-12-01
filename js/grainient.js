@@ -479,8 +479,9 @@ export function grainient(container, options = {}) {
       draw();
       const busy =
         (!reduce && (s.speed > 0 || s.grainAnimated)) || introClock < 1 || trail.length > 0 || spins.length > 0;
-      if (busy) raf = requestAnimationFrame(frame);
-      else last = 0;
+      // keeps going only while it is on screen
+      if (busy && visible && !document.hidden) raf = requestAnimationFrame(frame);
+      else { raf = 0; last = 0; }
     };
 
     function wake() {
@@ -532,12 +533,12 @@ export function grainient(container, options = {}) {
     const resizeObserver = new ResizeObserver(resize);
     resizeObserver.observe(container);
     const intersection = new IntersectionObserver(entries => {
-      visible = entries.some(entry => entry.isIntersecting);
+      visible = entries.some(entry => entry.isIntersecting && entry.intersectionRatio > 0);
       if (visible) {
         last = 0;
         wake();
       }
-    });
+    }, { threshold: [0, 0.01] });   // a screen that only touches the viewport edge counts as off
     intersection.observe(container);
     window.addEventListener('pointermove', onPointerMove, { passive: true });
     window.addEventListener('pointerdown', onPointerDown, { passive: true });

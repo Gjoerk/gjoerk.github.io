@@ -596,7 +596,7 @@ export function reflectiveCard(root, {
     return src.mix !== before;
   };
   const applyResize = () => {
-    size.width = body.offsetWidth; size.height = body.offsetHeight; size.scale = Math.min(window.devicePixelRatio || 1, 2);
+    size.width = body.offsetWidth; size.height = body.offsetHeight; size.scale = Math.min(window.devicePixelRatio || 1, matchMedia('(pointer: coarse)').matches ? 1.5 : 2);   // phones: lighter, still crisp
     const w = Math.max(1, Math.round(size.width * size.scale)), h = Math.max(1, Math.round(size.height * size.scale));
     if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
     envFresh = true;
@@ -637,12 +637,13 @@ export function reflectiveCard(root, {
   root.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse') aimAt(e); });
   root.addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse' || e.pointerId === touchId) aimAt(e); });
   root.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') release(); });
-  root.addEventListener('pointerdown', (e) => { if (e.pointerType === 'mouse') return; touchId = e.pointerId; aimAt(e); });
+  // no tilt under a finger: on a phone the card has to stay put so a swipe can move the carousel
+  root.addEventListener('pointerdown', (e) => { if (e.pointerType !== 'pen') return; touchId = e.pointerId; aimAt(e); });
   const up = (e) => { if (e.pointerId !== touchId) return; touchId = null; release(); };
   root.addEventListener('pointerup', up); root.addEventListener('pointercancel', up);
   new ResizeObserver(() => { resizePending = true; wake(); }).observe(body);
   resizePending = true;
-  new IntersectionObserver((es) => { visible = es.some((e) => e.isIntersecting); wake(); }).observe(root);
+  new IntersectionObserver((es) => { visible = es.some((e) => e.isIntersecting && e.intersectionRatio > 0); wake(); }, { threshold: [0, 0.01] }).observe(root);
   document.addEventListener('visibilitychange', () => { pageVisible = document.visibilityState !== 'hidden'; wake(); });
   image?.addEventListener('load', wake);
   if (settings.intro && !reduced) {
@@ -650,5 +651,18 @@ export function reflectiveCard(root, {
     presence = 0; presenceStart = performance.now(); slowUntil = performance.now() + INTRO_MS;
   }
   write(); wake();
-  return { ok: !!renderer, wake, glint(on) { light.target = on ? 1 : 0; wake(); } };
+  // tint(colour): the metal glides to a new colour
+  let tintRaf = 0;
+  const tintTo = (hex, ms = 500) => {
+    const to = parseColor(hex).map(c => Math.pow(c, 2.2)), from = settings.tint.slice(), t0 = performance.now();
+    cancelAnimationFrame(tintRaf);
+    const step = (now) => {
+      const t = reduced ? 1 : Math.min(1, (now - t0) / ms), e = 1 - (1 - t) ** 3;
+      settings.tint = from.map((v, k) => v + (to[k] - v) * e);
+      wake();
+      if (t < 1) tintRaf = requestAnimationFrame(step);
+    };
+    tintRaf = requestAnimationFrame(step);
+  };
+  return { ok: !!renderer, wake, tint: tintTo, glint(on) { light.target = on ? 1 : 0; wake(); } };
 }

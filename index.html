@@ -42,8 +42,11 @@
   <section class="hero" id="home" data-accent="#f2f2f0">
     <div class="field" id="field"></div>
     <h1>projects by gabriel.</h1>
-    <button class="mood" id="mood" type="button"><i aria-hidden="true"></i>change mood</button>
-    <time class="clock" id="clock"></time>
+    <div class="mood-wrap" id="mood-wrap">
+      <button class="mood" id="mood" type="button">change mood</button>
+      <button class="daily" id="daily" type="button" aria-label="Back to today's colour">daily</button>
+    </div>
+    <time class="clock" id="clock"><span class="sky" id="sky" aria-hidden="true"></span><span id="clock-text"></span></time>
   </section>
 </main>
 

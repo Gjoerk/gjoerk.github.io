@@ -56,13 +56,27 @@ PROJECTS.forEach((p) => {
 const cards = [...cardsEl.children];
 // the cards start (and play their arrival) when the section comes into view
 let cardFx = [];
+// bright chrome; a card takes the day's colour while it's under the mouse or picked (phone: the one in the middle)
+const CHROME = "#eef0f4";
+let hovered = null;
+function paintCards() {
+  if (!cardFx.length) return;
+  const on = phone.matches ? [here || cardsEl.firstElementChild.dataset.id] : [hovered, lit];
+  PROJECTS.forEach((p, k) => {
+    const want = on.includes(p.id) ? A[mood] : CHROME, card = cards[k];
+    if (card.dataset.tint === want) return;
+    card.dataset.tint = want;
+    cardFx[k]?.tint(want);
+  });
+}
 new IntersectionObserver((es, obs) => {
   if (!es.some((e) => e.isIntersecting)) return;
   obs.disconnect();
   // the screenshot only lives in the metal, as its reflection
-  cardFx = cards.map((c, k) => { const img = new Image(); img.src = `/img/projects/${PROJECTS[k].id}.webp`; return reflectiveCard(c, { image: img, tint: "#c6c9d0", grayscale: 1, blurStrength: 6, radius: 22, glare: 0.6 }); });
+  cardFx = cards.map((c, k) => { const img = new Image(); img.src = `/img/projects/${PROJECTS[k].id}.webp`; return reflectiveCard(c, { image: img, tint: CHROME, grayscale: 1, blurStrength: 5, roughness: 0.16, shine: 1.6, glare: 0.9, radius: 22 }); });
+  paintCards();
   // soft light beams behind the cards, kept faint
-  beams(document.getElementById("beams"), { color: "#d9d9d4", beamWidth: 150, rotation: 28, speed: still ? 0 : 0.5, glow: 0.35, brightness: 0.9, fillLight: 0.15, grain: 0, opacity: 0.24, mouseInteraction: false, intro: !still, paused: still });
+  beams(document.getElementById("beams"), { color: "#d9d9d4", beamWidth: 150, rotation: 28, speed: still ? 0 : 0.5, glow: 0.35, brightness: 0.9, fillLight: 0.15, grain: 0, opacity: 0.24, mouseInteraction: false, dpr: SOFT, intro: !still, paused: still });
   addGrain(document.getElementById("beams"));
 }, { threshold: 0.2 }).observe(wall);
 
@@ -128,6 +142,7 @@ function highlight(id) {
   cards.forEach((c) => { c.classList.toggle("lit", c.dataset.id === id); c.classList.toggle("back", !!id && c.dataset.id !== id); });
   const k = cards.findIndex((c) => c.dataset.id === id);
   if (k >= 0) cardFx[PROJECTS.findIndex((p) => p.id === id)]?.glint(true);
+  paintCards();
 }
 wall.addEventListener("pointerdown", (e) => { if (lit && !e.target.closest(".card.lit")) highlight(null); });
 
@@ -140,8 +155,8 @@ const bands = ELSEWHERE.map((e) => {
   return a;
 });
 const BAND_FX = {
-  soundcloud: (el) => waves(el, { lineColor: "#f2f2f0", backgroundColor: "#141517", opacity: 0.5, speed: still ? 0 : 1, intro: !still, paused: still }),
-  makerworld: (el) => liquidChrome(el, { color: "#7d8088", exposure: 0.6, speed: still ? 0 : 0.2, intro: !still }),
+  soundcloud: (el) => waves(el, { dpr: touch ? 1.5 : undefined, lineColor: "#f2f2f0", backgroundColor: "#141517", opacity: 0.5, speed: still ? 0 : 1, intro: !still, paused: still }),
+  makerworld: (el) => liquidChrome(el, { maxDevicePixelRatio: touch ? 1 : 2, color: "#7d8088", exposure: 0.6, speed: still ? 0 : 0.2, intro: !still }),
 };
 bands.forEach((b) => new IntersectionObserver((es, obs) => {
   if (!es.some((e) => e.isIntersecting)) return;
@@ -157,13 +172,17 @@ main.append(copy);
 
 let IDS = ["home", ...PROJECTS.map((p) => p.id), ...ELSEWHERE.map((e) => e.id)];
 
+// phones and tablets: the soft backgrounds render at a lower resolution so scrolling, swiping and the wheel stay smooth
+const touch = matchMedia("(pointer: coarse)").matches;
+const SOFT = touch ? 1 : undefined;
+
 // ---------------- every load starts on the home screen ----------------
 if ("scrollRestoration" in history) history.scrollRestoration = "manual";
 if (location.hash) history.replaceState(null, "", location.pathname + location.search);
 scrollTo(0, 0);
 
 // ---------------- film grain: the hero's grain, on every background (not on cards or text) ----------------
-const addGrain = filmGrain({ amount: 0.07, still });
+const addGrain = filmGrain({ amount: 0.07, still: still || touch });
 
 // ---------------- mood: one accent a day, the only colour on the page ----------------
 // Monday to Sunday walk through the seven accents. Each colourway blooms from the day's accent
@@ -181,15 +200,23 @@ function colourway(id) {
     ? ["#141517", "#16171a", "#18191d", hush, dim, lead, b, c]
     : ["#141517", "#17181b", id === "violet" ? "#1d1c26" : blend("#1b1c1f", lead, 0.06), dim, lead, b, c];   // tall screens: the bloom rises from the bottom
 }
-let mood = ORDER[(new Date().getDay() + 6) % 7];
-const paintMood = () => { root.style.setProperty("--mood", A[mood]); document.getElementById("mood").setAttribute("aria-label", `Change mood (now ${NAMES[mood]})`); };
+const DAILY = ORDER[(new Date().getDay() + 6) % 7];
+let mood = DAILY;
+const moodBtn = document.getElementById("mood"), moodWrap = document.getElementById("mood-wrap");
+const paintMood = () => {
+  root.style.setProperty("--mood", A[mood]);
+  moodBtn.setAttribute("aria-label", `Change mood (now ${NAMES[mood]})`);
+  moodWrap.classList.toggle("is-daily", mood === DAILY);
+};
 paintMood();
-// change mood: another of the seven, the gradient glides over
+// a new mood: the gradient glides over, the coloured cards follow
 let tween = 0;
-document.getElementById("mood").addEventListener("click", () => {
-  const rest = ORDER.filter((m) => m !== mood);
-  mood = rest[Math.floor(Math.random() * rest.length)];
+function setMood(next) {
+  if (next === mood) return;
+  mood = next;
   paintMood();
+  PROJECTS.forEach((p, k) => { if (cards[k].dataset.tint && cards[k].dataset.tint !== CHROME) delete cards[k].dataset.tint; });
+  paintCards();
   if (!field) return;
   const from = field.colors, to = colourway(mood), t0 = performance.now();
   cancelAnimationFrame(tween);
@@ -200,20 +227,42 @@ document.getElementById("mood").addEventListener("click", () => {
     if (t < 1) tween = requestAnimationFrame(step);
   };
   tween = requestAnimationFrame(step);
+}
+// change mood: another of the seven at random; "daily" (on the pill's border) goes back to today's
+let peek = 0;
+moodBtn.addEventListener("click", (e) => {
+  const rest = ORDER.filter((m) => m !== mood);
+  setMood(rest[Math.floor(Math.random() * rest.length)]);
+  // touch has no hover: keep "daily" in reach for a few seconds after a tap
+  if (e.pointerType && e.pointerType !== "mouse") { moodWrap.classList.add("peek"); clearTimeout(peek); peek = setTimeout(() => moodWrap.classList.remove("peek"), 3500); }
 });
+document.getElementById("daily").addEventListener("click", () => setMood(DAILY));
 
-// ---------------- clock, bottom left of the hero ----------------
+// ---------------- clock, bottom centre of the hero; hovering it shows the sky for the time of day ----------------
 const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 const ordinal = (n) => n + (n % 100 >= 11 && n % 100 <= 13 ? "th" : ["th", "st", "nd", "rd"][n % 10] || "th");
-const clock = document.getElementById("clock");
+const RAYS = (cx, cy, r1, r2) => Array.from({ length: 8 }, (_, k) => { const a = (k * Math.PI) / 4, c = Math.cos(a), s = Math.sin(a); return `<line x1="${(cx + c * r1).toFixed(1)}" y1="${(cy + s * r1).toFixed(1)}" x2="${(cx + c * r2).toFixed(1)}" y2="${(cy + s * r2).toFixed(1)}"/>`; }).join("");
+const SKY = {
+  sunrise: `<svg viewBox="0 0 48 32"><defs><clipPath id="sky-hz"><rect width="48" height="24"/></clipPath></defs><g clip-path="url(#sky-hz)"><g class="sky__sun"><circle cx="24" cy="24" r="7"/><g class="sky__rays">${RAYS(24, 24, 10, 13.5)}</g></g></g><line class="sky__hz" x1="6" y1="24.5" x2="42" y2="24.5"/></svg>`,
+  day: `<svg viewBox="0 0 48 32"><g class="sky__sun"><circle cx="24" cy="16" r="6.5"/><g class="sky__rays sky__spin">${RAYS(24, 16, 9.5, 13)}</g></g></svg>`,
+  sunset: `<svg viewBox="0 0 48 32"><defs><clipPath id="sky-hz2"><rect width="48" height="24"/></clipPath></defs><g clip-path="url(#sky-hz2)"><g class="sky__sun"><circle cx="24" cy="24" r="7"/><g class="sky__rays">${RAYS(24, 24, 10, 13.5)}</g></g></g><line class="sky__hz" x1="6" y1="24.5" x2="42" y2="24.5"/></svg>`,
+  night: `<svg viewBox="0 0 48 32"><g class="sky__moon"><path d="M27 6a10 10 0 1 0 8.5 15.2A8 8 0 1 1 27 6z"/></g><g class="sky__stars"><circle cx="11" cy="9" r="1.1"/><circle cx="16" cy="22" r=".8"/><circle cx="39" cy="8" r=".9"/></g></svg>`,
+};
+const skyFor = (h) => (h >= 5 && h < 8 ? "sunrise" : h >= 8 && h < 17 ? "day" : h >= 17 && h < 20 ? "sunset" : "night");
+const clock = document.getElementById("clock"), clockText = document.getElementById("clock-text"), sky = document.getElementById("sky");
 function tick() {
   const d = new Date(), h = d.getHours() % 12 || 12, m = String(d.getMinutes()).padStart(2, "0");
-  clock.textContent = `It is ${DAYS[d.getDay()]}, the ${ordinal(d.getDate())} of ${MONTHS[d.getMonth()]}, at ${h}:${m} ${d.getHours() < 12 ? "am" : "pm"}`;
+  clockText.textContent = `It is ${DAYS[d.getDay()]}, the ${ordinal(d.getDate())} of ${MONTHS[d.getMonth()]}, at ${h}:${m} ${d.getHours() < 12 ? "am" : "pm"}`;
   clock.dateTime = d.toISOString();
+  const kind = skyFor(d.getHours());
+  if (sky.dataset.kind !== kind) { sky.dataset.kind = kind; sky.className = "sky sky--" + kind; sky.innerHTML = SKY[kind]; }
   setTimeout(tick, 60000 - (d.getSeconds() * 1000 + d.getMilliseconds()) + 50);
 }
 tick();
+// touch: a tap shows the sky for a moment
+let skyT = 0;
+clock.addEventListener("click", () => { clock.classList.add("show"); clearTimeout(skyT); skyT = setTimeout(() => clock.classList.remove("show"), 3000); });
 
 // ---------------- hero gradient ----------------
 let field = null;
@@ -330,7 +379,7 @@ let busy = false;                 // the reader has the wheel in hand: the page 
 let lockSync = false, unlock = 0, fold = 0, back = 0;
 const wheel = optionWheel(document.getElementById("wheel"), {
   items: LABELS, defaultSelected: 0, label: "Sections",
-  textColor: "#8e8e8a", activeColor: "var(--mood)", fontSize: 1.05, spacing: 1.7, tilt: phone.matches ? 2.5 : 7, blur: phone.matches ? 0.5 : 1.4, fade: phone.matches ? 0.11 : 0.2, minOpacity: phone.matches ? 0.25 : 0.12, inset: phone.matches ? 34 : 26, smoothing: 180,
+  textColor: "#8e8e8a", activeColor: "var(--mood)", fontSize: 1.05, spacing: 1.7, tilt: phone.matches ? 2.5 : 7, blur: phone.matches ? 0 : 1.4, fade: phone.matches ? 0.11 : 0.2, minOpacity: phone.matches ? 0.25 : 0.12, inset: phone.matches ? 34 : 26, smoothing: 180,
   // turning the wheel only browses
   onPick: (i) => goTo(i, true),                                  // a click, tap or Enter opens the section
 });
@@ -384,9 +433,10 @@ nav.addEventListener("focusout", () => { busy = false; });
 
 // the card the wheel points at: the one under the mouse, the one picked, or (phone) the one in the middle of the carousel
 let here = null;
+cards.forEach((c) => c.addEventListener("pointerleave", (e) => { if (e.pointerType === "mouse" && hovered === c.dataset.id) { hovered = null; paintCards(); } }));
 cards.forEach((c) => c.addEventListener("pointerenter", (e) => {
   if (e.pointerType !== "mouse" || cardsEl.querySelector(".dragging")) return;
-  here = c.dataset.id;
+  here = hovered = c.dataset.id; paintCards();
   if (lit && lit !== here) highlight(null);
   lockSync = false; sync();
 }));
@@ -396,7 +446,16 @@ const centred = () => {
   for (const c of cards) { const m = Math.abs(c.offsetLeft + c.offsetWidth / 2 - mid); if (m < d) { d = m; best = c; } }
   return best.dataset.id;
 };
-cardsEl.addEventListener("scroll", () => requestAnimationFrame(() => { if (!phone.matches) return; here = centred(); if (lit && lit !== here && !lockSync) highlight(null); sync(); }), { passive: true });
+// one check per frame, however many scroll events arrive
+const perFrame = (fn) => { let queued = false; return () => { if (queued) return; queued = true; requestAnimationFrame(() => { queued = false; fn(); }); }; };
+cardsEl.addEventListener("scroll", perFrame(() => {
+  if (!phone.matches) return;
+  const id = centred();
+  if (id === here) return;
+  here = id;
+  if (lit && lit !== here && !lockSync) highlight(null);
+  paintCards(); sync();
+}), { passive: true });
 
 // the screen in the middle of the viewport drives the wheel
 function current() {
@@ -410,5 +469,5 @@ function sync(force) {
   const i = current();
   if (i !== wheel.index || force) show(i);
 }
-addEventListener("scroll", () => requestAnimationFrame(() => sync()), { passive: true });
+addEventListener("scroll", perFrame(() => sync()), { passive: true });
 mark(0);

@@ -506,8 +506,9 @@ export function beams(container, {
         state.intro < 1 ||
         Math.abs((engaged ? 1 : 0) - state.reach) > 0.002 ||
         Math.abs(pointer.x - state.x) + Math.abs(pointer.y - state.y) > 0.3;
-      if (moving || settling) raf = requestAnimationFrame(frame);
-      else last = 0;
+      // keeps going only while it is on screen
+      if ((moving || settling) && visible && !document.hidden) raf = requestAnimationFrame(frame);
+      else { raf = 0; last = 0; }
     };
 
     const wake = () => {
@@ -554,12 +555,12 @@ export function beams(container, {
     const resizeObserver = new ResizeObserver(resize);
     resizeObserver.observe(container);
     const intersection = new IntersectionObserver(entries => {
-      visible = entries.some(entry => entry.isIntersecting);
+      visible = entries.some(entry => entry.isIntersecting && entry.intersectionRatio > 0);
       if (visible) {
         last = 0;
         wake();
       }
-    });
+    }, { threshold: [0, 0.01] });   // a screen that only touches the viewport edge counts as off
     intersection.observe(container);
     window.addEventListener('pointermove', onPointerMove, { passive: true });
     document.documentElement.addEventListener('pointerleave', onPointerLeave);

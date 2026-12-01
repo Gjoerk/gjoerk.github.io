@@ -600,9 +600,9 @@ export function liquidChrome(container, {
     resizeObserver.observe(container);
 
     const intersection = new IntersectionObserver(entries => {
-      visible = entries.some(entry => entry.isIntersecting);
+      visible = entries.some(entry => entry.isIntersecting && entry.intersectionRatio > 0);
       wake();
-    });
+    }, { threshold: [0, 0.01] });   // a screen that only touches the viewport edge counts as off
     intersection.observe(container);
 
     const onVisibility = () => {

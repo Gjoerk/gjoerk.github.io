@@ -650,12 +650,12 @@ export function waves(container, {
     const resizeObserver = new ResizeObserver(resize);
     resizeObserver.observe(container);
     const intersection = new IntersectionObserver(entries => {
-      visible = entries.some(entry => entry.isIntersecting);
+      visible = entries.some(entry => entry.isIntersecting && entry.intersectionRatio > 0);
       if (visible) {
         last = 0;
         wake();
       }
-    });
+    }, { threshold: [0, 0.01] });   // a screen that only touches the viewport edge counts as off
     intersection.observe(container);
     window.addEventListener('pointermove', onPointerMove, { passive: true });
     window.addEventListener('pointerdown', onPointerDown, { passive: true });

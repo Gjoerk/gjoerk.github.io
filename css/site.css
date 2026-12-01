@@ -76,14 +76,59 @@ html.ready .nav { opacity: 1; }
   opacity: 0; transform: translateY(10px); transition: opacity 1s var(--ease) .35s, transform 1.1s var(--ease) .35s; }
 html.ready .hero h1 { opacity: 1; transform: none; }
 /* hero corners: change mood (top right), the clock (bottom left), both as far from the edges as the logo */
-.mood, .clock { position: absolute; z-index: 2; opacity: 0; transition: opacity 1s var(--ease) .6s, color .2s, background-color .2s; }
-html.ready .mood, html.ready .clock { opacity: 1; }
-.mood { top: calc(var(--edge) - var(--mood-lift, 3px)); right: var(--edge);   /* centred on the logo's height */
-   display: inline-flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 14px 0 12px; border: 0; border-radius: 999px; cursor: pointer;
-  font-size: 14px; letter-spacing: -.005em; color: var(--ink-2); background: rgba(255, 255, 255, .05); box-shadow: inset 0 0 0 1px var(--hair); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
-.mood i { width: 8px; height: 8px; border-radius: 50%; background: var(--mood); transition: background-color .6s var(--ease); }
-.mood:hover { color: var(--ink); background: rgba(255, 255, 255, .09); }
-.clock { left: var(--edge); bottom: var(--edge); font-size: 15px; color: var(--ink-2); }
+.mood-wrap, .clock { position: absolute; z-index: 2; opacity: 0; transition: opacity 1s var(--ease) .6s; }
+html.ready .mood-wrap, html.ready .clock { opacity: 1; }
+/* change mood: plain text until hovered, then glass in the day's colour; "daily" sits on its border */
+.mood-wrap { top: calc(var(--edge) - var(--mood-lift, 3px)); right: var(--edge); }   /* centred on the logo's height */
+.mood { display: inline-flex; align-items: center; min-height: 36px; padding: 0 14px; border: 0; border-radius: 999px; cursor: pointer;
+  font-size: 14px; letter-spacing: -.005em; color: var(--ink-2); background: transparent; box-shadow: inset 0 0 0 1px transparent;
+  transition: color .25s, background-color .35s var(--ease), box-shadow .35s var(--ease), -webkit-backdrop-filter .35s, backdrop-filter .35s; }
+.mood-wrap:hover .mood, .mood:focus-visible, .mood-wrap.peek .mood { color: var(--ink);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--mood) 26%, transparent), color-mix(in srgb, var(--mood) 12%, transparent));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--mood) 62%, transparent), inset 0 1px 0 color-mix(in srgb, #fff 30%, transparent), 0 8px 24px -10px color-mix(in srgb, var(--mood) 60%, transparent);
+  -webkit-backdrop-filter: blur(14px) saturate(160%); backdrop-filter: blur(14px) saturate(160%); }
+.daily { position: absolute; left: 50%; top: 100%; transform: translate(-50%, -50%) scale(.85); padding: 1px 8px 2px; border: 0; border-radius: 999px; cursor: pointer;
+  font-size: 11px; line-height: 1.4; letter-spacing: .01em; color: var(--ink); background: color-mix(in srgb, var(--mood) 30%, #18191c);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--mood) 70%, transparent); opacity: 0; pointer-events: none; transition: opacity .25s var(--ease), transform .35s var(--spring); }
+.mood-wrap:hover .daily, .mood-wrap:focus-within .daily, .mood-wrap.peek .daily { opacity: 1; pointer-events: auto; transform: translate(-50%, -50%); }
+.mood-wrap.is-daily .daily { color: var(--ink-3); cursor: default; }
+.daily:hover { background: color-mix(in srgb, var(--mood) 45%, #18191c); }
+/* clock: bottom centre; the sky for the time of day rises above it on hover */
+.clock { left: 50%; bottom: var(--edge); transform: translateX(-50%); font-size: 15px; color: var(--ink); text-shadow: 0 1px 14px rgba(20, 21, 23, .45); white-space: nowrap; cursor: default; }
+@media (max-width: 760px) { .clock { font-size: 13px; } }
+.sky { position: absolute; left: 50%; bottom: calc(100% + 4px); width: 56px; height: 37px; opacity: 0; transform: translate(-50%, 8px) scale(.85); pointer-events: none;
+  transition: opacity .4s var(--ease), transform .6s var(--spring); }
+.sky svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.clock:hover .sky, .clock.show .sky { opacity: 1; transform: translate(-50%, 0) scale(1); }
+.sky circle, .sky path { fill: var(--ink); }
+.sky svg { filter: drop-shadow(0 0 6px rgba(255, 255, 255, .35)) drop-shadow(0 1px 8px rgba(20, 21, 23, .5)); }
+.sky__rays line { stroke: var(--ink); stroke-width: 1.6; stroke-linecap: round; }
+.sky__hz { stroke: var(--ink-2); stroke-width: 1.2; stroke-linecap: round; }
+.sky__stars circle { fill: var(--ink); }
+.sky__sun, .sky__moon, .sky__rays { transform-box: view-box; transition: transform 1.4s cubic-bezier(.2, .8, .2, 1), opacity 1s var(--ease); }
+/* sunrise: the sun climbs over the horizon, its rays open */
+.sky--sunrise .sky__sun { transform: translateY(12px); }
+.sky--sunrise .sky__rays { opacity: 0; transform-origin: 24px 24px; transform: scale(.6); }
+.clock:hover .sky--sunrise .sky__sun, .clock.show .sky--sunrise .sky__sun { transform: translateY(0); }
+.clock:hover .sky--sunrise .sky__rays, .clock.show .sky--sunrise .sky__rays { opacity: 1; transform: none; transition-delay: .5s; }
+/* sunshine: the rays turn slowly */
+.sky--day .sky__sun { transform-origin: 24px 16px; transform: scale(.7); }
+.clock:hover .sky--day .sky__sun, .clock.show .sky--day .sky__sun { transform: none; }
+.sky__spin { transform-origin: 24px 16px; animation: sky-spin 9s linear infinite; animation-play-state: paused; }
+.clock:hover .sky__spin, .clock.show .sky__spin { animation-play-state: running; }
+@keyframes sky-spin { to { transform: rotate(360deg); } }
+/* sundown: the sun sinks below the horizon, its rays fold in */
+.sky--sunset .sky__sun { transform: translateY(0); }
+.clock:hover .sky--sunset .sky__sun, .clock.show .sky--sunset .sky__sun { transform: translateY(9px); transition-duration: 2.4s; }
+.sky--sunset .sky__rays { transform-origin: 24px 24px; }
+.clock:hover .sky--sunset .sky__rays, .clock.show .sky--sunset .sky__rays { opacity: .25; transform: scale(.7); transition-duration: 2s; }
+/* moon: it swings in, the stars twinkle */
+.sky__moon { transform-origin: 28px 16px; transform: rotate(-30deg) scale(.8); }
+.clock:hover .sky__moon, .clock.show .sky__moon { transform: none; }
+.sky__stars circle { animation: sky-twinkle 2.2s ease-in-out infinite; animation-play-state: paused; opacity: .3; }
+.sky__stars circle:nth-child(2) { animation-delay: .7s; } .sky__stars circle:nth-child(3) { animation-delay: 1.4s; }
+.clock:hover .sky__stars circle, .clock.show .sky__stars circle { animation-play-state: running; }
+@keyframes sky-twinkle { 50% { opacity: 1; } }
 .copy { position: relative; z-index: 2; margin: -56px 0 0; height: 56px; display: grid; place-items: center; color: var(--ink-3); font-size: 13px; pointer-events: none; }
 
 /* ---------------- projects: one screen of reflective cards ---------------- */
@@ -116,9 +161,11 @@ html.ready .mood, html.ready .clock { opacity: 1; }
 @media (max-width: 760px) {
   :root { --nav-w: 22px; --edge: 18px; --mood-lift: 6px; }
   .wall { padding: 64px 0 24px 30px; }
-  .cards { display: flex; gap: 14px; width: 100%; overflow-x: auto; scroll-snap-type: x mandatory; padding: 24px 12vw 24px 4px; scrollbar-width: none; }
+  /* every card, the first and last too, can sit in the middle */
+  .cards { display: flex; gap: 14px; width: 100%; overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x mandatory; padding: 24px calc((100% - 72vw) / 2); scrollbar-width: none; -webkit-overflow-scrolling: touch; }
   .cards::-webkit-scrollbar { display: none; }
-  .card { flex: 0 0 72vw; aspect-ratio: .66; scroll-snap-align: center; cursor: pointer; }
+  /* a swipe that starts on a card moves the carousel (sideways) or the page (up and down) */
+  .card { flex: 0 0 72vw; aspect-ratio: .66; scroll-snap-align: center; scroll-snap-stop: always; cursor: pointer; touch-action: pan-x pan-y; }
   .card .reflective-card__name { font-size: 26px; }
   .card .reflective-card__status { font-size: 13px; }
   .card.lit { transform: scale(1.03); }
@@ -127,9 +174,10 @@ html.ready .mood, html.ready .clock { opacity: 1; }
   .dots { display: flex; flex-direction: column; justify-content: center; gap: 12px; position: absolute; left: 12px; top: 0; bottom: 0; transition: opacity .3s; }
   .dots i { width: 8px; height: 8px; border-radius: 50%; background: var(--ink-3); opacity: .6; transition: transform .35s var(--spring), opacity .3s; }
   .dots i.on { opacity: 1; background: var(--mood); transform: scale(1.6); }
-  .wheel-wrap { opacity: 0; pointer-events: none; transition: opacity .3s var(--ease), transform .5s var(--spring); }
+  .wheel-wrap { opacity: 0; pointer-events: none; transition: opacity .25s var(--ease), transform .4s var(--spring); }
+  .option-wheel__item { will-change: transform, opacity; }
   .nav.is-active { width: 82vw; }
-  .nav.is-active::before { content: ""; position: absolute; inset: -20vh 0; background: rgba(20, 21, 23, .82); -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px); border-radius: 0 28px 28px 0; }
+  .nav.is-active::before { content: ""; position: absolute; inset: -20vh 0; background: rgba(20, 21, 23, .95); border-radius: 0 28px 28px 0; box-shadow: 20px 0 60px rgba(0, 0, 0, .45); }
   .nav.is-active .wheel-wrap { opacity: 1; pointer-events: auto; transform: scale(1.25); }
   .nav.is-active .dots { opacity: 0; }
   .nav:hover .wheel-wrap { transform: none; }
