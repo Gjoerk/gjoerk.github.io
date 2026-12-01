@@ -237,6 +237,9 @@ moodBtn.addEventListener("click", (e) => {
   if (e.pointerType && e.pointerType !== "mouse") { moodWrap.classList.add("peek"); clearTimeout(peek); peek = setTimeout(() => moodWrap.classList.remove("peek"), 3500); }
 });
 document.getElementById("daily").addEventListener("click", () => setMood(DAILY));
+// hover is tracked by mouse only, so a tap on a phone never leaves the pill stuck open
+moodWrap.addEventListener("pointerenter", (e) => { if (e.pointerType === "mouse") moodWrap.classList.add("hover"); });
+moodWrap.addEventListener("pointerleave", (e) => { if (e.pointerType === "mouse") moodWrap.classList.remove("hover"); });
 
 // ---------------- clock, bottom centre of the hero; hovering it shows the sky for the time of day ----------------
 const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
@@ -262,7 +265,8 @@ function tick() {
 tick();
 // touch: a tap shows the sky for a moment
 let skyT = 0;
-clock.addEventListener("click", () => { clock.classList.add("show"); clearTimeout(skyT); skyT = setTimeout(() => clock.classList.remove("show"), 3000); });
+const showSky = (ms) => { clock.classList.add("show"); clearTimeout(skyT); skyT = setTimeout(() => clock.classList.remove("show"), ms); };
+clock.addEventListener("click", () => showSky(3000));
 
 // ---------------- hero gradient ----------------
 let field = null;
@@ -303,6 +307,8 @@ function showSite() {
   showLogo(); startField();
   root.classList.remove("intro", "logo-in");
   root.classList.add("ready");
+  // as the page appears, the sky for the time of day plays once above the clock
+  if (!still) setTimeout(() => showSky(4200), 700);
 }
 async function intro() {
   // the hero background fades in slowly; the chrome logo rises in the middle and leans toward the pointer,
