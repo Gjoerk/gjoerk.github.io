@@ -1,11 +1,11 @@
-import { grainient } from "./grainient.js?v=202612012342";
-import { optionWheel } from "./wheel.js?v=202612012342";
-import { reflectiveCard } from "./reflective.js?v=202612012342";
-import { beams } from "./beams.js?v=202612012342";
-import { waves } from "./lines.js?v=202612012342";
-import { liquidChrome } from "./chrome.js?v=202612012342";
-import { filmGrain } from "./grain.js?v=202612012342";
-import { metallicPaint } from "./metallic.js?v=202612012342";
+import { grainient } from "./grainient.js?v=202612012347";
+import { optionWheel } from "./wheel.js?v=202612012347";
+import { reflectiveCard } from "./reflective.js?v=202612012347";
+import { beams } from "./beams.js?v=202612012347";
+import { waves } from "./lines.js?v=202612012347";
+import { liquidChrome } from "./chrome.js?v=202612012347";
+import { filmGrain } from "./grain.js?v=202612012347";
+import { metallicPaint } from "./metallic.js?v=202612012347";
 
 const root = document.documentElement;
 const still = root.classList.contains("still");
@@ -183,7 +183,7 @@ if (location.hash) history.replaceState(null, "", location.pathname + location.s
 scrollTo(0, 0);
 
 // ---------------- film grain: the hero's grain, on every background (not on cards or text) ----------------
-const addGrain = filmGrain({ amount: 0.07, still: still || touch });
+const addGrain = filmGrain({ amount: touch ? 0.05 : 0.07, still: still || touch });   // a little lighter on phones
 
 // ---------------- mood: one accent a day, the only colour on the page ----------------
 // Monday to Sunday walk through the seven accents. Each colourway blooms from the day's accent
@@ -276,7 +276,7 @@ const startField = () => {
   const colors = colourway(mood);
   field = grainient(document.getElementById("field"), {
     // graphite holds the middle where the line sits; the day's colour blooms in from the far corner
-    colors, type: "linear", angle: innerWidth > innerHeight ? 140 : 160, flow: 1, softness: 1, silk: 0.3, grainAmount: 0.07, contrast: 0.95, saturation: 0.85, intro: !still,
+    colors, type: "linear", angle: innerWidth > innerHeight ? 140 : 160, flow: 1, softness: 1, silk: 0.3, grainAmount: touch ? 0.05 : 0.07, contrast: 0.95, saturation: 0.85, intro: !still,
   });
   field.colors = colors;
 };
