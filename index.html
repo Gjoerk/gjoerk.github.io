@@ -2,6 +2,19 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<script>
+  (function () {
+    var d = document.documentElement, skip = true;
+    try { skip = !!sessionStorage.getItem("gs-intro") || matchMedia("(prefers-reduced-motion: reduce)").matches; } catch (e) {}
+    if (skip) return;
+    d.classList.add("intro-on", "intro-hold");
+    setTimeout(function () {
+      if (d.classList.contains("intro-started")) return;
+      d.classList.remove("intro-on", "intro-hold");
+      var el = document.getElementById("intro"); if (el) el.remove();
+    }, 4000);
+  })();
+</script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Gabriel Schwarz</title>
 <meta name="description" content="Projects by Gabriel Schwarz: tastecherry, DeepStem, Chess Companion, Minecrawler, nyon.space, Kingsfall and more.">
@@ -11,7 +24,7 @@
 <meta name="theme-color" content="#000000">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,100..900&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,100..900&family=Michroma&display=swap" rel="stylesheet">
 <style>
   :root {
     --blue: #2da3ea;
@@ -239,6 +252,28 @@
   .rv.in { opacity: 1; filter: none; transform: none; }
   .hero h1, .hero .bottom { filter: blur(calc(var(--sp, 0) * 10px)); opacity: calc(1 - var(--sp, 0) * .8); transform: translateY(calc(var(--sp, 0) * 80px)) scale(calc(1 - var(--sp, 0) * .03)); }
 
+  /* ---------- intro (js/intro.js): chrome blob, then a hole opens onto the page ---------- */
+  #intro {
+    position: fixed; inset: 0; z-index: 100; display: none; overflow: hidden;
+    background: radial-gradient(circle at 50% 50%, #12243a 0%, #05080e 40%, #000 70%);
+    -webkit-mask-image: radial-gradient(circle at 50% 50%, transparent var(--hole, 0px), #000 calc(var(--hole, 0px) + 60px));
+            mask-image: radial-gradient(circle at 50% 50%, transparent var(--hole, 0px), #000 calc(var(--hole, 0px) + 60px));
+  }
+  html.intro-on #intro { display: block; }
+  html.intro-on { overflow: hidden; }
+  #intro canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .intro-ring { position: absolute; left: 50%; top: 50%; width: 0; height: 0; transform-style: preserve-3d; transform: perspective(900px) rotateX(-16deg) rotateY(var(--a, 0deg)); }
+  .intro-ring span {
+    position: absolute; left: -.5em; top: -.6em; width: 1em; text-align: center;
+    font: 20px/1.2 Michroma, sans-serif; color: #e9f4ff; text-shadow: 0 0 10px rgba(160, 220, 255, .7);
+    backface-visibility: hidden; transform: rotateY(var(--r)) translateZ(var(--R, 260px));
+    transition: transform 1s cubic-bezier(.16, 1, .3, 1), opacity .8s;
+  }
+  #intro.out .intro-ring span { transform: rotateY(var(--r)) translateZ(calc(var(--R, 260px) * 2.2)); opacity: 0; }
+  /* the page waits behind it, a little zoomed and blurred, and settles as the hole opens */
+  html.intro-on .bar, html.intro-on .hero, html.intro-on .below { transform: scale(var(--intro-s, 1.06)); filter: blur(var(--intro-b, 10px)); }
+  html.intro-hold .hero h1 .l > span > span { animation-play-state: paused; }
+
   @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } * { transition: none !important; animation: none !important; } }
   /* ---------- below the hero ---------- */
   body { background: #000; }
@@ -378,10 +413,12 @@
     .ix-name span { font-size: min(14vw, 17.5cqi); }
   }
 </style>
-<script type="importmap">{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js" } }</script>
+<script type="importmap">{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js", "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/" } }</script>
+<script type="module" src="js/intro.js"></script>
 <script type="module" src="js/models.js"></script>
 </head>
 <body>
+<div id="intro" aria-hidden="true"><canvas></canvas><div class="intro-ring"></div></div>
 <div class="bar">
   <a href="#" aria-label="Back to top"><img src="logo.png" width="252" height="111" alt="GS"></a>
   <nav><a href="#projects">Projects</a><a href="#elsewhere">Elsewhere</a><a href="#secret">Secret</a></nav>
