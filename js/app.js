@@ -1,11 +1,11 @@
-import { grainient } from "./grainient.js";
-import { optionWheel } from "./wheel.js";
-import { reflectiveCard } from "./reflective.js";
-import { beams } from "./beams.js";
-import { waves } from "./lines.js";
-import { liquidChrome } from "./chrome.js";
-import { filmGrain } from "./grain.js";
-import { metallicPaint } from "./metallic.js";
+import { grainient } from "./grainient.js?v=202612012342";
+import { optionWheel } from "./wheel.js?v=202612012342";
+import { reflectiveCard } from "./reflective.js?v=202612012342";
+import { beams } from "./beams.js?v=202612012342";
+import { waves } from "./lines.js?v=202612012342";
+import { liquidChrome } from "./chrome.js?v=202612012342";
+import { filmGrain } from "./grain.js?v=202612012342";
+import { metallicPaint } from "./metallic.js?v=202612012342";
 
 const root = document.documentElement;
 const still = root.classList.contains("still");
