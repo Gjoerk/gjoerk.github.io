@@ -3,7 +3,8 @@ import { grainient } from "./grainient.js";
 import { optionWheel } from "./wheel.js";
 import { reflectiveCard } from "./reflective.js";
 import { prism } from "./prism.js";
-import { lightRays } from "./lightrays.js";
+import { beams } from "./beams.js";
+import { gradientWaves } from "./waves.js";
 import { metallicPaint } from "./metallic.js";
 
 const root = document.documentElement;
@@ -34,7 +35,7 @@ const OUT = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7M8.5
 const main = document.querySelector("main");
 const wall = document.createElement("section");
 wall.className = "wall"; wall.id = "projects"; wall.setAttribute("aria-label", "Projects");
-wall.innerHTML = `<div class="rays" id="rays" aria-hidden="true"></div><div class="cards" id="cards"></div>`;
+wall.innerHTML = `<div class="rays" id="beams" aria-hidden="true"></div><div class="cards" id="cards"></div>`;
 main.append(wall);
 const cardsEl = wall.querySelector("#cards");
 PROJECTS.forEach((p) => {
@@ -63,7 +64,8 @@ new IntersectionObserver((es, obs) => {
   obs.disconnect();
   // the screenshot only lives in the metal, as its reflection
   cardFx = cards.map((c, k) => { const img = new Image(); img.src = `../img/projects/${PROJECTS[k].id}.webp`; return reflectiveCard(c, { image: img, tint: PROJECTS[k].accent, grayscale: 1, blurStrength: 6, radius: 22, glare: 0.6 }); });
-  if (!still) lightRays(document.getElementById("rays"), { raysOrigin: "bottom-center", raysColor: "#f2f2f0", lightSpread: 0.9, rayLength: 1.6, intensity: 0.7, glow: 0.5, haze: 0.3, followMouse: true, mouseInfluence: 0.08, cursorShadow: false, clickPulse: false });
+  // soft light beams behind the cards, kept faint
+  beams(document.getElementById("beams"), { color: "#d9d9d4", beamWidth: 150, rotation: 28, speed: still ? 0 : 0.5, glow: 0.35, brightness: 0.9, fillLight: 0.15, grain: 0.25, opacity: 0.24, mouseInteraction: false, intro: !still, paused: still });
 }, { threshold: 0.2 }).observe(wall);
 
 // reorder by dragging (mouse and pen): the card follows the pointer, the others make room
@@ -117,11 +119,26 @@ function highlight(id) {
 }
 wall.addEventListener("pointerdown", (e) => { if (lit && !e.target.closest(".card.lit")) highlight(null); });
 
+// ---------------- elsewhere: one screen each, the whole screen is the link ----------------
+const bands = ELSEWHERE.map((e) => {
+  const a = document.createElement("a");
+  a.className = "band band--" + e.id; a.id = e.id; a.href = e.href; a.target = "_blank"; a.rel = "noopener";
+  a.innerHTML = `<div class="band__bg" aria-hidden="true"></div><span class="band__line">find me on ${e.name.toLowerCase()}</span>`;
+  main.append(a);
+  return a;
+});
+const BAND_FX = {
+  soundcloud: (el) => gradientWaves(el, { horizonColor: A.violet, waveColor: A.ember, crestColor: "#ffd9b8", backgroundColor: "#141517", speed: still ? 0 : 0.3, amplitude: 2.2, brightness: 0.85, grain: 0.12, sheen: 0.2, intro: !still, paused: still, mouseStrength: 0.4 }),
+  // loaded on demand (it needs ogl from the CDN), so nothing else waits on it
+  makerworld: (el) => import("./dither.js").then(({ ditherVeil }) => ditherVeil(el, { src: "img/ring.jpg", fit: "contain", pattern: "floyd", pixelSize: 3, levels: 2, palette: "duotone", inkColor: "#141517", paperColor: A.mint, rimColor: A.mint, rim: 0.25, revealRadius: 170, contrast: 1.25, wander: !still })).catch(() => el.classList.add("plain")),
+};
+bands.forEach((b) => new IntersectionObserver((es, obs) => { if (es.some((e) => e.isIntersecting)) { obs.disconnect(); BAND_FX[b.id](b.querySelector(".band__bg")); } }, { rootMargin: "25% 0px" }).observe(b));
+
 const foot = document.createElement("footer");
-foot.innerHTML = ELSEWHERE.map((e) => `<a href="${e.href}" target="_blank" rel="noopener">${e.name} ↗</a>`).join("") + `<span style="display:inline-flex;align-items:center;min-height:44px">© ${new Date().getFullYear()} Gabriel Schwarz</span>`;
+foot.innerHTML = `<span style="display:inline-flex;align-items:center;min-height:44px">© ${new Date().getFullYear()} Gabriel Schwarz</span>`;
 document.body.append(foot);
 
-const IDS = ["home", ...PROJECTS.map((p) => p.id)];
+const IDS = ["home", ...PROJECTS.map((p) => p.id), ...ELSEWHERE.map((e) => e.id)];
 
 // ---------------- hero gradient ----------------
 let field = null;
@@ -138,7 +155,7 @@ const startField = () => {
 
 // ---------------- the site appears ----------------
 let shownAt = 0;
-// the logo in chrome, bottom right; it leans toward the pointer
+// the logo in chrome, top left; it leans toward the pointer
 const logoMark = document.getElementById("mark");
 function showLogo() { if (!logoMark.dataset.on) { logoMark.dataset.on = 1; metallicPaint(logoMark.querySelector(".chrome"), { imageSrc: "../logo.png", color: "#ffffff", scale: 0.86, mouseTilt: 1, speed: 0.6, density: 2, distortion: 0.07, dispersion: 0.3 }); } }
 function showSite() {
@@ -171,7 +188,7 @@ else { document.getElementById("intro").remove(); showSite(); }
 const panel = document.getElementById("search"), q = document.getElementById("q"), results = document.getElementById("results");
 const INDEX = [
   ...PROJECTS.map((p) => ({ ...p, go: "#" + p.id, hint: p.kind.split(" · ")[0] })),
-  ...ELSEWHERE.map((e) => ({ ...e, go: e.href, hint: e.kind + " ↗" })),
+  ...ELSEWHERE.map((e) => ({ ...e, ext: false, go: "#" + e.id, hint: e.kind })),
 ];
 let hits = [], cursor = 0;
 function render() {
@@ -209,50 +226,95 @@ addEventListener("pointerdown", (e) => { if (!panel.hidden && !panel.contains(e.
 
 // ---------------- navigation wheel ----------------
 const nav = document.getElementById("nav");
-const LABELS = ["home", ...PROJECTS.map((p) => p.name.toLowerCase())];
-const ACCENTS = ["#f2f2f0", ...PROJECTS.map((p) => p.accent)];
+const LABELS = ["home", ...PROJECTS.map((p) => p.name.toLowerCase()), ...ELSEWHERE.map((e) => e.name.toLowerCase())];
+const ACCENTS = ["#f2f2f0", ...PROJECTS.map((p) => p.accent), ...ELSEWHERE.map((e) => e.accent)];
 const phone = matchMedia("(max-width: 760px)");
 const dots = document.getElementById("dots");
 dots.innerHTML = ACCENTS.map((c) => `<i style="--c:${c}"></i>`).join("");
-let idle = 0, back = 0;
+let busy = false;                 // the reader has the wheel in hand: the page doesn't steer it
+let lockSync = false, unlock = 0, fold = 0, back = 0;
 const wheel = optionWheel(document.getElementById("wheel"), {
   items: LABELS, defaultSelected: 0, label: "Sections",
-  textColor: "#8e8e8a", activeColor: ACCENTS[0], fontSize: 1.05, spacing: 1.7, tilt: 7, blur: 1.4, fade: 0.2, minOpacity: 0.12, inset: 26, smoothing: 180,
+  textColor: "#8e8e8a", activeColor: ACCENTS[0], fontSize: 1.05, spacing: 1.7, tilt: phone.matches ? 2.5 : 7, blur: phone.matches ? 0.5 : 1.4, fade: phone.matches ? 0.11 : 0.2, minOpacity: phone.matches ? 0.25 : 0.12, inset: phone.matches ? 34 : 26, smoothing: 180,
   onChange: (i) => wheel && wheel.setActiveColor(ACCENTS[i]),   // turning the wheel only browses
-  onPick: (i) => goTo(i, true),                                  // a click or Enter opens the section
+  onPick: (i) => goTo(i, true),                                  // a click, tap or Enter opens the section
 });
 function mark(i) {
   wheel.setActiveColor(ACCENTS[i]);
   [...dots.children].forEach((d, k) => d.classList.toggle("on", k === i));
 }
+function show(i) { if (i !== wheel.index) wheel.select(i, { silent: true }); mark(i); }
+
 function goTo(i, fromWheel) {
   if (i < 0) return;
   if (!fromWheel) wheel.select(i, { silent: true });
   mark(i);
-  lockSync = true; clearTimeout(unlock); unlock = setTimeout(() => { lockSync = false; }, 900);
-  if (i === 0) { highlight(null); scrollTo({ top: 0, behavior: still ? "auto" : "smooth" }); return; }
-  wall.scrollIntoView({ behavior: still ? "auto" : "smooth", block: "center" });
-  highlight(IDS[i]);
-  const card = document.getElementById("card-" + IDS[i]);
-  if (phone.matches) cardsEl.scrollTo({ left: card.offsetLeft - (cardsEl.clientWidth - card.offsetWidth) / 2, behavior: still ? "auto" : "smooth" });
+  lockSync = true; clearTimeout(unlock); unlock = setTimeout(() => { lockSync = false; }, 1000);
+  if (phone.matches) setTimeout(closeWheel, 380);
+  const behavior = still ? "auto" : "smooth", id = IDS[i];
+  if (i === 0) { highlight(null); scrollTo({ top: 0, behavior }); return; }
+  const band = bands.find((b) => b.id === id);
+  if (band) { highlight(null); band.scrollIntoView({ behavior, block: "start" }); return; }
+  wall.scrollIntoView({ behavior, block: "start" });
+  highlight(id);
+  const card = document.getElementById("card-" + id);
+  if (phone.matches) cardsEl.scrollTo({ left: card.offsetLeft - (cardsEl.clientWidth - card.offsetWidth) / 2, behavior });
 }
-// touch: a tap on the dots opens the wheel, it folds away again after a moment
-const activate = () => { nav.classList.add("is-active"); clearTimeout(idle); idle = setTimeout(() => nav.classList.remove("is-active"), phone.matches ? 1600 : 1200); };
-nav.addEventListener("pointerdown", activate);
-nav.addEventListener("pointermove", (e) => { if (e.buttons) activate(); });
-// browsed but not picked: the wheel drifts back to the section on screen
-nav.addEventListener("pointerleave", () => { clearTimeout(back); back = setTimeout(() => { lockSync = false; sync(true); }, 1400); });
-nav.addEventListener("pointerenter", () => clearTimeout(back));
 
-// the section on screen drives the wheel
-let lockSync = false, unlock = 0;
-const sync = (force) => {
-  if (lockSync || (!force && nav.matches(":hover"))) return;
-  // on the hero the wheel says home; on the cards it shows the lit card (or the first)
-  const onCards = wall.getBoundingClientRect().top < innerHeight / 2;
-  const best = onCards ? Math.max(1, IDS.indexOf(lit)) : 0;
-  if (best !== wheel.index || force) { wheel.select(best, { silent: true }); mark(best); }
+// phone: a tap on the dots opens the wheel; it stays open while it's being touched,
+// folds after a pick, a tap elsewhere or a few quiet seconds
+function openWheel() { nav.classList.add("is-active"); busy = true; holdOpen(); }
+function holdOpen() { clearTimeout(fold); fold = setTimeout(closeWheel, phone.matches ? 3200 : 1200); }
+function closeWheel() {
+  clearTimeout(fold);
+  if (!nav.classList.contains("is-active")) return;
+  nav.classList.remove("is-active"); busy = false; sync(true);
+}
+nav.addEventListener("pointerdown", (e) => {
+  if (phone.matches && !nav.classList.contains("is-active")) { e.preventDefault(); openWheel(); return; }
+  if (nav.classList.contains("is-active") || e.pointerType !== "mouse") { nav.classList.add("is-active"); busy = true; holdOpen(); }
+});
+nav.addEventListener("pointermove", () => { if (nav.classList.contains("is-active")) holdOpen(); });
+nav.addEventListener("wheel", () => { if (nav.classList.contains("is-active")) holdOpen(); }, { passive: true });
+addEventListener("pointerdown", (e) => { if (nav.classList.contains("is-active") && !nav.contains(e.target)) closeWheel(); }, true);
+
+// mouse: while the pointer is on the wheel it's the reader's; browsed but not picked,
+// it drifts back to what's on screen a moment after the pointer leaves
+nav.addEventListener("pointerenter", (e) => { if (e.pointerType === "mouse") { busy = true; clearTimeout(back); } });
+nav.addEventListener("pointerleave", (e) => {
+  if (e.pointerType !== "mouse") return;
+  clearTimeout(back); back = setTimeout(() => { busy = false; lockSync = false; nav.classList.remove("is-active"); sync(true); }, 1400);
+});
+nav.addEventListener("focusin", () => { busy = true; });
+nav.addEventListener("focusout", () => { busy = false; });
+
+// the card the wheel points at: the one under the mouse, the one picked, or (phone) the one in the middle of the carousel
+let here = null;
+cards.forEach((c) => c.addEventListener("pointerenter", (e) => {
+  if (e.pointerType !== "mouse" || cardsEl.querySelector(".dragging")) return;
+  here = c.dataset.id;
+  if (lit && lit !== here) highlight(null);
+  lockSync = false; sync();
+}));
+const centred = () => {
+  const mid = cardsEl.scrollLeft + cardsEl.clientWidth / 2;
+  let best = cards[0], d = Infinity;
+  for (const c of cards) { const m = Math.abs(c.offsetLeft + c.offsetWidth / 2 - mid); if (m < d) { d = m; best = c; } }
+  return best.dataset.id;
 };
-addEventListener("scroll", () => requestAnimationFrame(sync), { passive: true });
-mark(0);
+cardsEl.addEventListener("scroll", () => requestAnimationFrame(() => { if (!phone.matches) return; here = centred(); if (lit && lit !== here && !lockSync) highlight(null); sync(); }), { passive: true });
 
+// the screen in the middle of the viewport drives the wheel
+function current() {
+  const mid = innerHeight / 2;
+  for (const b of [...bands].reverse()) if (b.getBoundingClientRect().top <= mid) return IDS.indexOf(b.id);
+  if (wall.getBoundingClientRect().top <= mid) return IDS.indexOf(lit || here || cardsEl.firstElementChild.dataset.id);
+  return 0;
+}
+function sync(force) {
+  if (busy || (lockSync && !force)) return;
+  const i = current();
+  if (i !== wheel.index || force) show(i);
+}
+addEventListener("scroll", () => requestAnimationFrame(() => sync()), { passive: true });
+mark(0);

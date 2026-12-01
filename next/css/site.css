@@ -35,8 +35,8 @@ html.skip-intro #intro { display: none; }
 .board { transition: opacity .6s var(--ease), filter .6s var(--ease), transform .8s var(--ease); }
 .board.out { opacity: 0; filter: blur(12px); transform: scale(.96); }
 .split-flap-text { font-family: "Geist Mono", ui-monospace, monospace; font-weight: 700; letter-spacing: 0; }
-/* ---------------- chrome logo, bottom right ---------------- */
-.mark { position: fixed; z-index: 70; right: clamp(10px, 2vw, 28px); bottom: clamp(8px, 2vh, 24px); width: clamp(96px, 9vw, 150px); aspect-ratio: 2.27; opacity: 0; transition: opacity .8s var(--ease) .4s; }
+/* ---------------- chrome logo, top left ---------------- */
+.mark { position: fixed; z-index: 70; left: clamp(10px, 2vw, 28px); top: clamp(8px, 2vh, 24px); width: clamp(96px, 9vw, 150px); aspect-ratio: 2.27; opacity: 0; transition: opacity .8s var(--ease) .4s; }
 html.ready .mark { opacity: 1; }
 .mark .chrome { display: block; width: 100%; height: 100%; }
 .mark:focus-visible { outline-offset: 6px; border-radius: 12px; }
@@ -63,7 +63,7 @@ html.ready .mark { opacity: 1; }
 .nav { position: fixed; z-index: 60; left: 0; top: 50%; height: 70vh; width: var(--nav-w); transform: translateY(-50%); opacity: 0; transition: opacity .8s var(--ease); }
 html.ready .nav { opacity: 1; }
 .wheel-wrap { position: absolute; inset: 0; transform-origin: 0 50%; transition: transform .5s var(--spring); }
-.nav:hover .wheel-wrap, .nav.is-active .wheel-wrap, .nav:focus-within .wheel-wrap { transform: scale(var(--grow, 1.5)); }
+.nav:hover .wheel-wrap, .nav.is-active .wheel-wrap, .nav:has(:focus-visible) .wheel-wrap { transform: scale(var(--grow, 1.5)); }
 #wheel { width: 100%; height: 100%; }
 .option-wheel { position: relative; width: 100%; height: 100%; overflow: hidden; cursor: grab; user-select: none; touch-action: none; outline: none; }
 .option-wheel--dragging { cursor: grabbing; }
@@ -81,7 +81,7 @@ html.ready .nav { opacity: 1; }
 html.ready .hero h1 { opacity: 1; transform: none; }
 
 /* ---------------- projects: one screen of reflective cards ---------------- */
-.wall { position: relative; min-height: 100svh; display: grid; align-content: center; justify-items: center; overflow: hidden;
+.wall { position: relative; height: 100svh; min-height: 520px; display: grid; align-content: center; justify-items: center; overflow: hidden;
   padding: 56px clamp(24px, 4vw, 72px) 56px calc(var(--nav-w) + clamp(12px, 2vw, 40px)); }
 .rays { position: absolute; inset: 0; pointer-events: none; }
 .cards { position: relative; z-index: 1; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(18px, 2.2vw, 36px); width: min(100%, calc((100svh - 190px) / 2 * 1.586 * 3 + 72px)); margin: 0 auto; }
@@ -99,13 +99,24 @@ html.ready .hero h1 { opacity: 1; transform: none; }
 @media (hover: hover) { .card:not(.lit):not(.dragging):hover { transform: translateY(-3px); } }
 .card.dragging { z-index: 10; cursor: grabbing; transition: none; }
 .card.dragging .reflective-card__body { box-shadow: 0 30px 60px -20px rgba(0, 0, 0, .9); }
-footer { display: flex; flex-wrap: wrap; gap: 8px 24px; justify-content: flex-end; padding: 28px clamp(24px, 5vw, 80px) calc(110px + env(safe-area-inset-bottom)); color: var(--ink-3); font-size: 15px; border-top: 1px solid var(--hair); }
+/* ---------------- elsewhere: soundcloud, makerworld ---------------- */
+.band { position: relative; display: grid; place-items: center; height: 100svh; min-height: 480px; overflow: hidden; background: var(--g0); color: var(--ink); cursor: pointer; isolation: isolate; }
+.band__bg { position: absolute; inset: 0; z-index: -1; }
+.band__line { position: relative; font-size: 18px; font-weight: 400; letter-spacing: -.005em; padding: 10px 4px; transition: letter-spacing .5s var(--ease), color .3s; }
+.band__line::after { content: ""; position: absolute; left: 4px; right: 4px; bottom: 6px; height: 1px; background: currentColor; transform: scaleX(0); transform-origin: left; transition: transform .5s var(--ease); }
+.band:focus-visible .band__line::after { transform: none; }
+@media (hover: hover) { .band:hover .band__line::after { transform: none; } }
+.band:focus-visible { outline-offset: -6px; }
+/* the model sits in the middle; the line goes under it */
+.band--makerworld { place-items: end center; padding-bottom: 16svh; }
+.band--makerworld .band__line { text-shadow: 0 0 18px #141517, 0 0 6px #141517; }
+footer { display: flex; flex-wrap: wrap; gap: 8px 24px; justify-content: flex-end; padding: 20px clamp(24px, 5vw, 80px) calc(20px + env(safe-area-inset-bottom)); background: var(--g0); color: var(--ink-3); font-size: 15px; border-top: 1px solid var(--hair); }
 footer a { display: inline-flex; align-items: center; min-height: 44px; color: var(--ink-2); } footer a:hover { color: var(--ink); }
 
 /* ---------------- phone ---------------- */
 @media (max-width: 760px) {
   :root { --nav-w: 22px; }
-  .wall { padding: 24px 0 24px 30px; }
+  .wall { padding: 64px 0 24px 30px; }
   .cards { display: flex; gap: 14px; width: 100%; overflow-x: auto; scroll-snap-type: x mandatory; padding: 24px 12vw 24px 4px; scrollbar-width: none; }
   .cards::-webkit-scrollbar { display: none; }
   .card { flex: 0 0 72vw; aspect-ratio: .66; scroll-snap-align: center; cursor: pointer; }
