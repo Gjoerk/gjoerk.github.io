@@ -31,9 +31,8 @@ html:not(.ready):not(.intro) .mark { opacity: 0; }
 /* the hero background fades in underneath */
 html.intro:not(.field-in) .field { opacity: 0; }
 
-/* ---------------- film grain, one layer over every section ---------------- */
-.grain { position: fixed; z-index: 90; inset: -100px; pointer-events: none; background-size: 192px 192px; opacity: .085; mix-blend-mode: hard-light; animation: grain .9s steps(1) infinite; }
-@keyframes grain { 0% { transform: translate(0, 0); } 17% { transform: translate(-37px, 23px); } 33% { transform: translate(51px, -41px); } 50% { transform: translate(-19px, 67px); } 67% { transform: translate(73px, 11px); } 83% { transform: translate(-61px, -53px); } }
+/* ---------------- film grain layer (backgrounds only) ---------------- */
+.film-grain { position: absolute; inset: 0; z-index: 1; pointer-events: none; }
 
 /* ---------------- search ---------------- */
 #search { position: fixed; z-index: 105; left: 50%; top: 18vh; width: min(480px, calc(100vw - 32px)); margin-left: calc(min(480px, calc(100vw - 32px)) / -2);
@@ -77,7 +76,7 @@ html.ready .hero h1 { opacity: 1; transform: none; }
 /* ---------------- projects: one screen of reflective cards ---------------- */
 .wall { position: relative; height: 100svh; min-height: 520px; display: grid; align-content: center; justify-items: center; overflow: hidden;
   padding: 56px clamp(24px, 4vw, 72px) 56px calc(var(--nav-w) + clamp(12px, 2vw, 40px)); }
-.rays { position: absolute; inset: 0; pointer-events: none; }
+.rays { position: absolute; inset: 0; z-index: 0; pointer-events: none; }
 .cards { position: relative; z-index: 1; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(18px, 2.2vw, 36px); width: min(100%, calc((100svh - 190px) / 2 * 1.586 * 3 + 72px)); margin: 0 auto; }
 .card { --rc-width: 100%; --rc-height: auto; display: block; aspect-ratio: 1.586; color: var(--ink); cursor: grab; touch-action: pan-y; transition: transform .5s var(--spring), opacity .4s var(--ease), filter .4s var(--ease); position: relative; z-index: 1; }
 .card .reflective-card__body { transition: box-shadow .5s var(--ease); }
@@ -98,6 +97,7 @@ html.ready .hero h1 { opacity: 1; transform: none; }
 .band__bg { position: absolute; inset: 0; z-index: -1; }
 .band__line { position: relative; font-size: 18px; font-weight: 400; letter-spacing: -.005em; padding: 10px 4px; text-shadow: 0 0 18px rgba(20, 21, 23, .6); }
 .band:focus-visible { outline-offset: -6px; }
+.band--makerworld .band__line { text-shadow: 0 0 14px rgba(20, 21, 23, .9), 0 0 4px rgba(20, 21, 23, .8), 0 1px 30px rgba(20, 21, 23, .7); }
 footer { display: flex; flex-wrap: wrap; gap: 8px 24px; justify-content: center; padding: 20px clamp(24px, 5vw, 80px) calc(20px + env(safe-area-inset-bottom)); background: var(--g0); color: var(--ink-3); font-size: 15px; border-top: 1px solid var(--hair); }
 footer a { display: inline-flex; align-items: center; min-height: 44px; color: var(--ink-2); } footer a:hover { color: var(--ink); }
 

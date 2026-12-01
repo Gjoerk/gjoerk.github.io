@@ -2,8 +2,9 @@ import { grainient } from "./grainient.js";
 import { optionWheel } from "./wheel.js";
 import { reflectiveCard } from "./reflective.js";
 import { beams } from "./beams.js";
-import { gradientWaves } from "./waves.js";
-import { topography } from "./topography.js";
+import { waves } from "./lines.js";
+import { liquidChrome } from "./chrome.js";
+import { filmGrain } from "./grain.js";
 import { metallicPaint } from "./metallic.js";
 
 const root = document.documentElement;
@@ -63,7 +64,8 @@ new IntersectionObserver((es, obs) => {
   // the screenshot only lives in the metal, as its reflection
   cardFx = cards.map((c, k) => { const img = new Image(); img.src = `/img/projects/${PROJECTS[k].id}.webp`; return reflectiveCard(c, { image: img, tint: PROJECTS[k].accent, grayscale: 1, blurStrength: 6, radius: 22, glare: 0.6 }); });
   // soft light beams behind the cards, kept faint
-  beams(document.getElementById("beams"), { color: "#d9d9d4", beamWidth: 150, rotation: 28, speed: still ? 0 : 0.5, glow: 0.35, brightness: 0.9, fillLight: 0.15, grain: 0.25, opacity: 0.24, mouseInteraction: false, intro: !still, paused: still });
+  beams(document.getElementById("beams"), { color: "#d9d9d4", beamWidth: 150, rotation: 28, speed: still ? 0 : 0.5, glow: 0.35, brightness: 0.9, fillLight: 0.15, grain: 0, opacity: 0.24, mouseInteraction: false, intro: !still, paused: still });
+  addGrain(document.getElementById("beams"));
 }, { threshold: 0.2 }).observe(wall);
 
 // reorder by dragging (mouse and pen): the card follows the pointer, the others make room.
@@ -139,39 +141,16 @@ const bands = ELSEWHERE.map((e) => {
   main.append(a);
   return a;
 });
-// both screens share one colour that drifts slowly through the accents, so they stay a pair
-const DRIFT = [A.violet, A.aqua, A.mint, A.volt, A.solar, A.ember, A.flare];
-const STEP = 7000;   // ms per accent
-const rgb = (h) => [1, 3, 5].map((k) => parseInt(h.slice(k, k + 2), 16) / 255);
-const hex = (c) => "#" + c.map((v) => Math.round(Math.min(1, Math.max(0, v)) * 255).toString(16).padStart(2, "0")).join("");
-const mix = (a, b, t) => a.map((v, k) => v + (b[k] - v) * t);
-function drift(now) {
-  const f = (still ? 0 : now / STEP) % DRIFT.length, i = Math.floor(f), t = f - i;
-  const e = t * t * (3 - 2 * t);   // linger on each accent, glide between them
-  return mix(rgb(DRIFT[i]), rgb(DRIFT[(i + 1) % DRIFT.length]), e);
-}
-const shades = (c) => ({ horizon: mix(c, rgb("#141517"), 0.5), wave: c, crest: mix(c, [1, 1, 1], 0.7) });
 const BAND_FX = {
-  soundcloud: (el) => gradientWaves(el, { ...Object.fromEntries(Object.entries(shades(drift(performance.now()))).map(([k, v]) => [k + "Color", hex(v)])), backgroundColor: "#141517", speed: still ? 0 : 0.3, amplitude: 2.2, brightness: 0.85, grain: 0, sheen: 0.2, intro: !still, paused: still, mouseStrength: 0.4 }),
-  makerworld: (el) => topography(el, { color: hex(drift(performance.now())), lineCount: 26, lineWidth: 1.1, elevation: 1.1, speed: still ? 0 : 0.18, glow: 0.45, brightness: 0.85, fog: 0.45, depthOfField: 0.35, mouseStrength: 0.5, clickEffect: "pulse", intro: !still }),
+  soundcloud: (el) => waves(el, { lineColor: "#f2f2f0", backgroundColor: "#141517", opacity: 0.5, speed: still ? 0 : 1, intro: !still, paused: still }),
+  makerworld: (el) => liquidChrome(el, { color: "#7d8088", exposure: 0.6, speed: still ? 0 : 0.2, intro: !still }),
 };
-const bandFx = {}, onScreen = new Set();
-bands.forEach((b) => new IntersectionObserver((es) => {
-  const e = es[es.length - 1];
-  if (e.isIntersecting) { onScreen.add(b.id); if (!bandFx[b.id]) bandFx[b.id] = BAND_FX[b.id](b.querySelector(".band__bg")); tint(); }
-  else onScreen.delete(b.id);
+bands.forEach((b) => new IntersectionObserver((es, obs) => {
+  if (!es.some((e) => e.isIntersecting)) return;
+  obs.disconnect();
+  const bg = b.querySelector(".band__bg");
+  BAND_FX[b.id](bg); addGrain(bg, b.id === "makerworld" ? "mid" : "dark");
 }, { rootMargin: "25% 0px" }).observe(b));
-let tinting = 0;
-function tint() {
-  if (still || tinting || !onScreen.size) return;
-  tinting = requestAnimationFrame(() => {
-    tinting = 0;
-    const c = drift(performance.now());
-    if (onScreen.has("soundcloud")) bandFx.soundcloud?.set(shades(c));
-    if (onScreen.has("makerworld")) bandFx.makerworld?.set({ color: hex(c) });
-    tint();
-  });
-}
 
 const foot = document.createElement("footer");
 foot.innerHTML = `<span style="display:inline-flex;align-items:center;min-height:44px">© ${new Date().getFullYear()} Gabriel Schwarz</span>`;
@@ -184,16 +163,8 @@ if ("scrollRestoration" in history) history.scrollRestoration = "manual";
 if (location.hash) history.replaceState(null, "", location.pathname + location.search);
 scrollTo(0, 0);
 
-// ---------------- film grain over the whole site ----------------
-{
-  const c = document.createElement("canvas"); c.width = c.height = 192;
-  const g = c.getContext("2d"), d = g.createImageData(192, 192);
-  for (let k = 0; k < d.data.length; k += 4) { const v = Math.random() * 255; d.data[k] = d.data[k + 1] = d.data[k + 2] = v; d.data[k + 3] = 255; }
-  g.putImageData(d, 0, 0);
-  const grain = document.createElement("div"); grain.className = "grain"; grain.setAttribute("aria-hidden", "true");
-  grain.style.backgroundImage = `url(${c.toDataURL()})`;
-  document.body.append(grain);
-}
+// ---------------- film grain: the hero's grain, on every background (not on cards, text or footer) ----------------
+const addGrain = filmGrain({ amount: 0.07, still });
 
 // ---------------- hero gradient ----------------
 let field = null;
@@ -204,7 +175,7 @@ const startField = () => {
     colors: innerWidth > innerHeight
       ? ["#141517", "#16171a", "#18191d", "#1c1c24", "#2b2450", A.violet, A.aqua, A.mint]
       : ["#141517", "#17181b", "#1d1c26", "#2b2450", A.violet, A.aqua, A.mint],   // tall screens: the bloom rises from the bottom
-    type: "linear", angle: innerWidth > innerHeight ? 140 : 170, flow: 1, softness: 1, silk: 0.3, grainAmount: 0, contrast: 0.95, saturation: 0.85, intro: !still,
+    type: "linear", angle: innerWidth > innerHeight ? 140 : 170, flow: 1, softness: 1, silk: 0.3, grainAmount: 0.07, contrast: 0.95, saturation: 0.85, intro: !still,
   });
 };
 
