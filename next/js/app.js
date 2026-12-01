@@ -1,6 +1,7 @@
 import { splitFlap } from "./splitflap.js";
 import { grainient } from "./grainient.js";
 import { optionWheel } from "./wheel.js";
+import { reflectiveCard } from "./reflective.js";
 
 const root = document.documentElement;
 const still = root.classList.contains("still");
@@ -25,30 +26,79 @@ const ELSEWHERE = [
 const ARROW = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>';
 const OUT = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7M8.5 7H17v8.5"/></svg>';
 
+// ---------------- projects: one screen, one reflective card each ----------------
 const main = document.querySelector("main");
-PROJECTS.forEach((p, i) => {
-  const s = document.createElement("section");
-  s.className = "proj" + (i % 2 ? " flip" : "");
-  s.id = p.id;
-  s.dataset.accent = p.accent;
-  s.style.setProperty("--a", p.accent);
-  s.style.setProperty("--on", p.on || "#141517");
-  s.setAttribute("aria-labelledby", p.id + "-h");
-  s.innerHTML = `
-    <figure class="shot"><img src="../img/projects/${p.id}.webp" alt="${p.name}" loading="lazy" style="object-position:${p.pos}"></figure>
-    <div class="txt">
-      <p class="kind"><i></i>${p.kind}</p>
-      <h2 id="${p.id}-h">${p.name}</h2>
-      <p class="line">${p.line}</p>
-      <a class="open" href="${p.href}"${p.ext ? ' target="_blank" rel="noopener"' : ""}>${p.cta} ${p.ext ? OUT : ARROW}</a>
+const wall = document.createElement("section");
+wall.className = "wall"; wall.id = "projects"; wall.setAttribute("aria-label", "Projects");
+wall.innerHTML = `<div class="cards" id="cards"></div>
+  <button class="shuffle" id="shuffle" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 3h5v5M4 20 21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/></svg>Shuffle</button>`;
+main.append(wall);
+const cardsEl = wall.querySelector("#cards");
+PROJECTS.forEach((p) => {
+  const a = document.createElement("a");
+  a.className = "card"; a.id = "card-" + p.id; a.href = p.href; a.dataset.id = p.id;
+  if (p.ext) { a.target = "_blank"; a.rel = "noopener"; }
+  a.style.setProperty("--a", p.accent);
+  a.setAttribute("aria-label", `${p.name}, ${p.kind}`);
+  const url = p.ext ? p.href.replace(/^https?:\/\//, "") : "gabrielschwarz.com/" + p.href.replace(/^\.\.\//, "").replace(/\/$/, "");
+  a.innerHTML = `<div class="reflective-card__body">
+      <canvas class="reflective-card__canvas" aria-hidden="true"></canvas>
+      <div class="reflective-card__content">
+        <div class="reflective-card__header"><span class="reflective-card__status"><span class="reflective-card__dot"></span>${p.kind}</span></div>
+        <figure class="card-shot"><img src="../img/projects/${p.id}.webp" alt="" style="object-position:${p.pos}"></figure>
+        <div class="reflective-card__identity"><h3 class="reflective-card__name">${p.name}</h3></div>
+        <div class="reflective-card__footer">
+          <div class="reflective-card__id"><span class="reflective-card__value">${url}</span></div>
+          <span class="reflective-card__tile">${p.ext ? OUT : ARROW}</span>
+        </div>
+      </div>
+      <span class="reflective-card__rim"></span>
     </div>`;
-  main.append(s);
+  a.style.setProperty("--rc-status", p.accent);
+  cardsEl.append(a);
 });
+const cards = [...cardsEl.children];
+// the cards start (and play their arrival) when the section comes into view
+let cardFx = [];
+new IntersectionObserver((es, obs) => {
+  if (!es.some((e) => e.isIntersecting)) return;
+  obs.disconnect();
+  cardFx = cards.map((c, k) => reflectiveCard(c, { image: c.querySelector("img"), tint: PROJECTS[k].accent, grayscale: 1, blurStrength: 6, radius: 22, glare: 0.6 }));
+}, { threshold: 0.2 }).observe(wall);
+
+// shuffle: every card moves to a new place, each sliding there from where it was
+document.getElementById("shuffle").addEventListener("click", () => {
+  const n = cards.length, order = [...cardsEl.children];
+  let next;
+  do { next = order.slice().sort(() => Math.random() - 0.5); } while (next.some((c, k) => c === order[k]));
+  const first = new Map(order.map((c) => [c, c.getBoundingClientRect()]));
+  cardsEl.append(...next);
+  if (still) return;
+  next.forEach((c, k) => {
+    const a = first.get(c), b = c.getBoundingClientRect();
+    c.animate([
+      { transform: `translate(${a.left - b.left}px, ${a.top - b.top}px)` },
+      { transform: `translate(${(a.left - b.left) * 0.5}px, ${(a.top - b.top) * 0.5 - 26}px) rotate(${(Math.random() - 0.5) * 8}deg) scale(1.04)`, offset: 0.5 },
+      { transform: "none" },
+    ], { duration: 720 + k * 35, easing: "cubic-bezier(.34, 1.2, .64, 1)" });
+  });
+});
+
+// a picked card grows and glows; the others step back
+let lit = null;
+function highlight(id) {
+  lit = id;
+  cards.forEach((c) => { c.classList.toggle("lit", c.dataset.id === id); c.classList.toggle("back", !!id && c.dataset.id !== id); });
+  const k = cards.findIndex((c) => c.dataset.id === id);
+  if (k >= 0) cardFx[PROJECTS.findIndex((p) => p.id === id)]?.glint(true);
+}
+wall.addEventListener("pointerdown", (e) => { if (lit && !e.target.closest(".card.lit, .shuffle")) highlight(null); });
+
 const foot = document.createElement("footer");
 foot.innerHTML = ELSEWHERE.map((e) => `<a href="${e.href}" target="_blank" rel="noopener">${e.name} ↗</a>`).join("") + `<span style="display:inline-flex;align-items:center;min-height:44px">© ${new Date().getFullYear()} Gabriel Schwarz</span>`;
 document.body.append(foot);
 
-const sections = [document.getElementById("home"), ...PROJECTS.map((p) => document.getElementById(p.id))];
+const IDS = ["home", ...PROJECTS.map((p) => p.id)];
 
 // ---------------- hero gradient ----------------
 let field = null;
@@ -120,7 +170,7 @@ q.addEventListener("keydown", (e) => {
 results.addEventListener("click", (e) => {
   const a = e.target.closest("a"); if (!a) return;
   const hit = hits[+a.dataset.i]; closeSearch();
-  if (!hit.ext) { e.preventDefault(); goTo(sections.findIndex((s) => s.id === hit.id)); }
+  if (!hit.ext) { e.preventDefault(); goTo(IDS.indexOf(hit.id)); }
 });
 addEventListener("keydown", (e) => {
   if (e.key === "Escape") closeSearch();
@@ -138,7 +188,7 @@ dots.innerHTML = ACCENTS.map((c) => `<i style="--c:${c}"></i>`).join("");
 let idle = 0, back = 0;
 const wheel = optionWheel(document.getElementById("wheel"), {
   items: LABELS, defaultSelected: 0, label: "Sections",
-  textColor: "#8e8e8a", activeColor: ACCENTS[0], fontSize: 1.05, spacing: 1.7, tilt: 7, blur: 1.4, fade: 0.2, minOpacity: 0.12, inset: 26, smoothing: 180,
+  textColor: "#8e8e8a", activeColor: ACCENTS[0], fontSize: innerWidth >= 2200 ? 1.7 : innerWidth >= 1700 ? 1.35 : 1.08, spacing: 1.7, tilt: 7, blur: 1.4, fade: 0.2, minOpacity: 0.12, inset: 26, smoothing: 180,
   onChange: (i) => wheel && wheel.setActiveColor(ACCENTS[i]),   // turning the wheel only browses
   onPick: (i) => goTo(i, true),                                  // a click or Enter opens the section
 });
@@ -151,7 +201,9 @@ function goTo(i, fromWheel) {
   if (!fromWheel) wheel.select(i, { silent: true });
   mark(i);
   lockSync = true; clearTimeout(unlock); unlock = setTimeout(() => { lockSync = false; }, 900);
-  sections[i].scrollIntoView({ behavior: still ? "auto" : "smooth" });
+  if (i === 0) { highlight(null); scrollTo({ top: 0, behavior: still ? "auto" : "smooth" }); return; }
+  wall.scrollIntoView({ behavior: still ? "auto" : "smooth", block: "center" });
+  highlight(IDS[i]);
 }
 // touch: a tap on the dots opens the wheel, it folds away again after a moment
 const activate = () => { nav.classList.add("is-active"); clearTimeout(idle); idle = setTimeout(() => nav.classList.remove("is-active"), phone.matches ? 1600 : 1200); };
@@ -165,13 +217,11 @@ nav.addEventListener("pointerenter", () => clearTimeout(back));
 let lockSync = false, unlock = 0;
 const sync = (force) => {
   if (lockSync || (!force && nav.matches(":hover"))) return;
-  let best = 0, bd = Infinity;
-  sections.forEach((s, k) => { const r = s.getBoundingClientRect(), d = Math.abs(r.top + r.height / 2 - innerHeight / 2); if (d < bd) { bd = d; best = k; } });
+  // on the hero the wheel says home; on the cards it shows the lit card (or the first)
+  const onCards = wall.getBoundingClientRect().top < innerHeight / 2;
+  const best = onCards ? Math.max(1, IDS.indexOf(lit)) : 0;
   if (best !== wheel.index || force) { wheel.select(best, { silent: true }); mark(best); }
 };
 addEventListener("scroll", () => requestAnimationFrame(sync), { passive: true });
 mark(0);
 
-// sections arrive as they come into view
-const io = new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) { e.target.classList.add("seen"); io.unobserve(e.target); } }), { threshold: 0.28 });
-document.querySelectorAll(".proj").forEach((s) => io.observe(s));
