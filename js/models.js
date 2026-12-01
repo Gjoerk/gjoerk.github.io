@@ -416,7 +416,12 @@ function mount(el, still) {
   const mats = [];
   model.group.traverse((o) => { if (o.isLineSegments) mats.push(o.material); });
 
-  const row = el.closest(".ix-row");
+  // the element whose hover drives the model, and the line colours (CSS can
+  // set --model-ink / --model-hot on the model element)
+  const row = el.closest("[data-model-host]") || el.closest(".ix-row") || el;
+  const css = getComputedStyle(el);
+  const ink = new THREE.Color(css.getPropertyValue("--model-ink").trim() || INK);
+  const hot = new THREE.Color(css.getPropertyValue("--model-hot").trim() || HOT);
   let target = 0, h = 0, yaw = Math.random() * TAU, visible = false;
   const set = (v) => () => { target = v; };
   row.addEventListener("pointerenter", set(1));
@@ -442,7 +447,7 @@ function mount(el, still) {
     pivot.rotation.y = model.sway ? Math.sin(t * 0.4) * 0.35 : yaw;
     pivot.position.y = Math.sin(t * 1.1) * 0.03;
     model.tick?.(t, h, dt);
-    for (const m of mats) m.color.lerpColors(INK, HOT, h);
+    for (const m of mats) m.color.lerpColors(ink, hot, h);
     renderer.render(scene, camera);
   };
   new IntersectionObserver(([e]) => {
@@ -453,7 +458,7 @@ function mount(el, still) {
 }
 
 const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
-const frames = [...document.querySelectorAll(".ix-model[data-model]")].map((el) => mount(el, still)).filter(Boolean);
+const frames = [...document.querySelectorAll("[data-model]")].map((el) => mount(el, still)).filter(Boolean);
 if (frames.length && !still) {
   let last = performance.now();
   const loop = (now) => {

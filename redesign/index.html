@@ -1,0 +1,494 @@
+<!doctype html>
+<html lang="en" class="js">
+<head>
+<meta charset="utf-8">
+<script>
+  (function () {
+    var d = document.documentElement, q = location.search;
+    // one accent a day: calendar day modulo the palette (?accent=0..6 to preview)
+    var A = [
+      ["#ff2d6f", "#0b0b0b", "#ff2d6f"], ["#ff5a1f", "#0b0b0b", "#ff5a1f"], ["#ffd60a", "#0b0b0b", "#ffd60a"],
+      ["#c6ff1a", "#0b0b0b", "#c6ff1a"], ["#2bf5a8", "#0b0b0b", "#2bf5a8"], ["#00d4ff", "#0b0b0b", "#00d4ff"],
+      ["#6f4cff", "#ffffff", "#a594ff"]
+    ];
+    var now = new Date(), day = Math.floor((now.getTime() - now.getTimezoneOffset() * 6e4) / 864e5);
+    var m = q.match(/accent=(\d)/), a = A[(m ? +m[1] : day) % A.length];
+    var rgb = function (h) { return [1, 3, 5].map(function (i) { return parseInt(h.substr(i, 2), 16); }).join(","); };
+    d.style.setProperty("--accent", a[0]);
+    d.style.setProperty("--on-accent", a[1]);
+    d.style.setProperty("--accent-text", a[2]);
+    d.style.setProperty("--accent-soft", "rgba(" + rgb(a[0]) + ",.13)");
+    d.style.setProperty("--accent-line", "rgba(" + rgb(a[0]) + ",.38)");
+    d.dataset.accent = a[0];
+
+    var still = matchMedia("(prefers-reduced-motion: reduce)").matches, seen = true, built = true;
+    try { seen = !!sessionStorage.getItem("gs-intro"); built = !!sessionStorage.getItem("gs-built"); } catch (e) {}
+    if (/intro/.test(q)) seen = false;               // ?intro plays it again
+    if (still) d.classList.add("still");
+    else if (built && seen) d.classList.add("returning");
+    // the intro, once per session (js/intro.js); dropped if its module never starts
+    if (!still && !seen) {
+      d.classList.add("intro-on", "intro-hold");
+      setTimeout(function () {
+        if (d.classList.contains("intro-started")) return;
+        d.classList.remove("intro-on", "intro-hold");
+        var el = document.getElementById("intro"); if (el) el.remove();
+      }, 4000);
+    }
+  })();
+</script>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Gabriel Schwarz</title>
+<meta name="description" content="Projects by Gabriel Schwarz: tastecherry, DeepStem, Chess Companion, Minecrawler, nyon.space, Kingsfall and more.">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#0b0b0b">
+<link rel="icon" type="image/png" sizes="64x64" href="../favicon.png?v=2">
+<link rel="icon" type="image/png" sizes="32x32" href="../favicon-32.png?v=2">
+<link rel="apple-touch-icon" sizes="180x180" href="../apple-touch-icon.png?v=2">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400..600&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  :root {
+    color-scheme: dark;
+    --base: #0b0b0b; --surface: #141414; --raised: #1c1c1c; --press: #242424;
+    --ink: #f2f2f0; --ink-2: #adadaa; --ink-3: #8c8c89;
+    --hair: rgba(255, 255, 255, .065); --hair-2: rgba(255, 255, 255, .10); --hi: rgba(255, 255, 255, .04);
+    --accent: #00d4ff; --on-accent: #0b0b0b; --accent-text: #00d4ff; --accent-soft: rgba(0, 212, 255, .13); --accent-line: rgba(0, 212, 255, .38);
+    --smooth: cubic-bezier(.32, .72, 0, 1); --snappy: cubic-bezier(.2, .9, .25, 1); --spring: cubic-bezier(.34, 1.56, .64, 1);
+    --r: 1.375rem;            /* 22px containers */
+    --gap: .75rem;
+    --row: 12rem;
+    --side: 1.5rem;
+    --edge: inset 0 0 0 1px var(--hair), inset 0 1px 0 var(--hi);
+  }
+  /* the whole page grows on large monitors; hairlines stay 1px */
+  html { font-size: 16px; }
+  @media (min-width: 1680px) { html { font-size: 17px; } }
+  @media (min-width: 1920px) { html { font-size: 18px; } }
+  @media (min-width: 2200px) { html { font-size: 19.5px; } }
+  @media (min-width: 2500px) { html { font-size: 21px; } }
+  @media (min-width: 3200px) { html { font-size: 25px; } }
+
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; scroll-behavior: smooth; background: var(--base); }
+  body {
+    margin: 0; background: var(--base); color: var(--ink);
+    font: 400 1rem/1.55 Geist, system-ui, -apple-system, "SF Pro Text", sans-serif; letter-spacing: -.006em;
+    -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale;
+  }
+  a { color: inherit; text-decoration: none; }
+  .mono { font-family: "Geist Mono", ui-monospace, "SF Mono", monospace; letter-spacing: 0; }
+  .label { font-size: .8125rem; font-weight: 500; line-height: 1.3; color: var(--ink-3); letter-spacing: -.003em; }
+  .ico { width: 1.25rem; height: 1.25rem; flex: none; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: .75rem; }
+
+  /* ---------- header (desktop) ---------- */
+  .top { max-width: calc(68.75rem + 2 * var(--side)); margin: 0 auto; padding: 1.25rem var(--side) .5rem; display: flex; align-items: center; justify-content: space-between; }
+  .mark { display: flex; align-items: center; min-height: 2.75rem; }
+  .mark i { display: block; width: 3.25rem; height: 1.44rem; background: var(--ink); -webkit-mask: url(../logo.png) center / contain no-repeat; mask: url(../logo.png) center / contain no-repeat; }
+  .top nav { display: flex; gap: .25rem; }
+  .top nav a { display: inline-flex; align-items: center; min-height: 2.75rem; padding: 0 1rem; border-radius: 999px; color: var(--ink-2); font-size: .9375rem; font-weight: 500;
+    transition: background-color .25s var(--smooth), color .25s var(--smooth), transform .1s var(--snappy); }
+  .top nav a:hover { background: var(--raised); color: var(--ink); }
+  .top nav a:active { transform: scale(.96); }
+  .top nav a[aria-current="true"] { color: var(--accent-text); }
+
+  /* ---------- sections and the bento grid ---------- */
+  main { max-width: calc(68.75rem + 2 * var(--side)); margin: 0 auto; padding: .5rem var(--side) 3rem; }
+  section { scroll-margin-top: 1rem; }
+  .sec-label { display: block; margin: 2.5rem .25rem .75rem; }
+  .grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-auto-rows: var(--row); gap: var(--gap); grid-auto-flow: dense; }
+  .w2 { grid-column: span 2; }
+  .h2 { grid-row: span 2; }
+
+  .tile {
+    position: relative; overflow: hidden; container-type: size;
+    border-radius: var(--r); background: var(--surface); box-shadow: var(--edge);
+    padding: 1.25rem; display: flex; flex-direction: column;
+    transition: transform .35s var(--snappy), background-color .25s var(--smooth);
+  }
+  a.tile:active { transform: scale(.97); transition-duration: .1s; }
+  @media (hover: hover) { a.tile:hover { transform: translateY(-1.5px) scale(1.004); } }
+
+  h1, h2, h3 { margin: 0; font-weight: 520; letter-spacing: -.035em; line-height: 1.08; }
+  .desc { margin: .375rem 0 0; color: var(--ink-2); font-size: 1rem; line-height: 1.45; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+
+  /* intro tile */
+  .hello { justify-content: space-between; }
+  .hello h1 { font-size: clamp(2.5rem, 10.5cqi, 4.5rem); letter-spacing: -.045em; line-height: 1; }
+  .hello p { margin: .875rem 0 0; max-width: 24em; color: var(--ink-2); font-size: 1.0625rem; line-height: 1.5; }
+  .actions { display: flex; flex-wrap: wrap; gap: .5rem; }
+  .btn { display: inline-flex; align-items: center; gap: .5rem; min-height: 2.75rem; padding: 0 1.25rem; border-radius: 999px; font: 500 .9375rem/1 Geist, system-ui, sans-serif; letter-spacing: -.006em; border: 0; cursor: pointer;
+    transition: transform .25s var(--snappy), background-color .25s var(--smooth), color .25s var(--smooth); }
+  .btn.primary { background: var(--accent); color: var(--on-accent); }
+  .btn.secondary { background: transparent; color: var(--ink-2); padding: 0 1rem; }
+  .btn.secondary:hover { background: var(--raised); color: var(--ink); }
+  @media (hover: hover) { .btn.primary:hover { transform: scale(1.02); } }
+  .btn:active { transform: scale(.96); transition-duration: .1s; }
+  .btn .ico { width: 1.125rem; height: 1.125rem; }
+
+  /* local time */
+  .clock { justify-content: space-between; }
+  .clock .head { display: flex; align-items: center; gap: .5rem; color: var(--ink-3); }
+  .clock b { display: block; font-weight: 480; font-size: clamp(2.25rem, 22cqi, 3.25rem); letter-spacing: -.04em; line-height: 1; font-variant-numeric: tabular-nums; }
+  .clock b small { font-size: .42em; letter-spacing: 0; color: var(--ink-3); font-weight: 450; margin-left: .15em; }
+  .clock .tz { margin-top: .5rem; }
+
+  /* the one loud surface: what is being built right now */
+  .now { background: var(--accent); color: var(--on-accent); box-shadow: none; justify-content: space-between; }
+  .now .label { color: var(--on-accent); opacity: .8; display: flex; align-items: center; gap: .5rem; }
+  .now .dot { width: .5rem; height: .5rem; border-radius: 50%; background: currentColor; }
+  .now h3 { font-size: clamp(1.375rem, 13cqi, 1.875rem); }
+  .now .row { display: flex; align-items: end; justify-content: space-between; gap: .5rem; }
+  .now .row span { font-size: .875rem; line-height: 1.35; opacity: .8; }
+
+  /* lists inside tiles: separators start at the text, not at the edge */
+  .list { margin: .5rem -.75rem 0; }
+  .item { position: relative; display: flex; align-items: center; gap: .875rem; min-height: 3.25rem; padding: .375rem .75rem; border-radius: .875rem; transition: background-color .25s var(--smooth), transform .1s var(--snappy); }
+  .item + .item::before { content: ""; position: absolute; top: 0; left: 2.875rem; right: .75rem; height: 1px; background: var(--hair); }
+  .item:hover { background: var(--raised); }
+  .item:hover::before, .item:hover + .item::before { opacity: 0; }
+  .item:active { transform: scale(.98); }
+  .item .ico { color: var(--ink-2); }
+  .item .ico.end { margin-left: auto; color: var(--ink-3); }
+  .item img { width: 1.25rem; height: 1.25rem; border-radius: .3rem; }
+  .item b { display: block; font-weight: 500; font-size: 1rem; line-height: 1.3; }
+  .item small { display: block; color: var(--ink-3); font-size: .8125rem; line-height: 1.3; }
+
+  /* project tiles */
+  .proj .body { margin-top: auto; position: relative; }
+  .proj h3 { font-size: 1.375rem; letter-spacing: -.03em; }
+  .proj .meta { display: flex; align-items: center; justify-content: space-between; gap: .5rem; margin-bottom: .375rem; }
+  .proj .meta .ico { color: var(--ink-3); transition: transform .35s var(--snappy), color .25s var(--smooth); }
+  @media (hover: hover) { .proj:hover .meta .ico { color: var(--accent-text); transform: translate(2px, -2px); } }
+  .shot { position: absolute; overflow: hidden; border-radius: calc(var(--r) - .5rem); background: var(--raised); box-shadow: inset 0 0 0 1px var(--hair); }
+  .shot img { display: block; width: 100%; height: 100%; object-fit: cover; transition: transform .6s var(--smooth); }
+  @media (hover: hover) { .proj:hover .shot img { transform: scale(1.025); } }
+  .shot::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1px var(--hair); pointer-events: none; }
+  /* 2 x 2: shot on top filling what the text leaves, text below (never overlapping) */
+  .proj.w2.h2 .shot { position: relative; flex: 1 1 auto; min-height: 0; margin: -.75rem -.75rem 1rem; }
+  /* 2 x 1: text on the left, shot on the right */
+  .proj.w2:not(.h2) { padding-right: calc(44% + 1.25rem); }
+  .proj.w2:not(.h2) .shot { top: .5rem; right: .5rem; bottom: .5rem; width: 44%; }
+  /* 1 x 1: a wireframe model instead of a shot */
+  .model { position: absolute; top: .375rem; right: .375rem; width: 50cqmin; height: 50cqmin; pointer-events: none; --model-ink: #8c8c89; --model-hot: var(--accent-text); }
+  .model canvas { display: block; width: 100%; height: 100%; }
+  .proj:not(.w2) h3 { font-size: 1.125rem; }
+  .proj:not(.w2) .desc { -webkit-line-clamp: 2; font-size: .9375rem; }
+  /* whole lines only: fewer lines when the tile is short, none when it is tiny */
+  @container (max-height: 8.5rem) { .proj.w2:not(.h2) .desc { -webkit-line-clamp: 2; } }
+  @container (max-width: 12rem) { .proj:not(.w2) .desc { display: none; } }
+
+  /* secret */
+  .secret .head { display: flex; align-items: center; gap: .5rem; color: var(--ink-3); }
+  .secret p { margin: .375rem 0 0; color: var(--ink-2); }
+  .unlock { display: flex; gap: .5rem; margin-top: auto; }
+  .field { flex: 1; min-width: 0; min-height: 2.75rem; padding: 0 1rem; border-radius: 1rem; border: 0; background: var(--surface); color: var(--ink);
+    font: 400 1rem Geist, system-ui, sans-serif; box-shadow: inset 0 0 0 1px var(--hair-2); transition: box-shadow .25s var(--smooth); }
+  .field::placeholder { color: var(--ink-3); }
+  .field:focus { outline: none; box-shadow: inset 0 0 0 1px var(--accent), 0 0 0 4px var(--accent-soft); }
+  .field.wrong { animation: nudge .3s var(--snappy); }
+  @keyframes nudge { 30% { transform: translateX(-3px); } 70% { transform: translateX(3px); } }
+  .secret .msg { margin: .5rem 0 0; font-size: .8125rem; color: var(--ink-2); min-height: 1.1em; }
+  .secret.open .unlock, .secret.open .msg, .secret.open p { display: none; }
+  .tile.glow { animation: glow 1.3s var(--smooth); }
+  @keyframes glow { 0% { box-shadow: var(--edge), 0 0 0 1px var(--accent-line), 0 0 1.5rem var(--accent-soft); } 100% { box-shadow: var(--edge), 0 0 0 1px transparent, 0 0 1.5rem transparent; } }
+  .relock { align-self: flex-start; margin-top: auto; }
+
+  footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .5rem 1rem; margin: 3rem .25rem 0; color: var(--ink-3); font-size: .8125rem; }
+  footer .chip { display: inline-flex; align-items: center; gap: .5rem; }
+  footer .chip i { width: .5rem; height: .5rem; border-radius: 50%; background: var(--accent); }
+  footer .chip .mono { color: var(--accent-text); }
+
+  /* ---------- phone: 2 columns, thumb-reach tab bar ---------- */
+  .tabs, .tabs-fade { display: none; }
+  @media (max-width: 720px) {
+    :root { --side: 1rem; --gap: .625rem; --row: 10rem; --r: 1.25rem; }
+    .top { padding-top: calc(.75rem + env(safe-area-inset-top)); padding-left: max(var(--side), env(safe-area-inset-left)); padding-right: max(var(--side), env(safe-area-inset-right)); }
+    .top nav { display: none; }
+    main { padding-left: max(var(--side), env(safe-area-inset-left)); padding-right: max(var(--side), env(safe-area-inset-right)); padding-bottom: calc(7rem + env(safe-area-inset-bottom)); }
+    .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .tile { padding: 1rem; }
+    .hello h1 { font-size: 2.5rem; }
+    .hello p { font-size: 1rem; }
+    .proj h3 { font-size: 1.25rem; }
+    .proj.w2:not(.h2) { grid-row: span 2; padding-right: 1rem; }
+    .proj.w2 .shot, .proj.w2:not(.h2) .shot { position: relative; inset: auto; width: auto; flex: 1 1 auto; min-height: 0; margin: -.5rem -.5rem .875rem; }
+    .list { margin-top: .25rem; }
+    .item { min-height: 3rem; }
+
+    .tabs {
+      display: flex; position: fixed; z-index: 40; left: 50%; bottom: calc(.75rem + env(safe-area-inset-bottom)); transform: translateX(-50%);
+      gap: .25rem; padding: .375rem; border-radius: 999px;
+      background: rgba(28, 28, 28, .78); -webkit-backdrop-filter: blur(24px) saturate(160%); backdrop-filter: blur(24px) saturate(160%);
+      box-shadow: inset 0 0 0 1px var(--hair-2), inset 0 1px 0 var(--hi), 0 .5rem 1.5rem rgba(0, 0, 0, .45);
+    }
+    .tabs a { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .125rem; min-width: 5.25rem; min-height: 2.75rem; padding: .375rem .75rem; border-radius: 999px;
+      color: var(--ink-2); font-size: .75rem; font-weight: 500; line-height: 1.1; transition: background-color .25s var(--smooth), color .25s var(--smooth), transform .1s var(--snappy); }
+    .tabs a:active { transform: scale(.94); }
+    .tabs a[aria-current="true"] { color: var(--accent-text); background: var(--accent-soft); }
+    .tabs-fade { display: block; position: fixed; z-index: 39; left: 0; right: 0; bottom: 0; height: calc(6rem + env(safe-area-inset-bottom)); pointer-events: none; background: linear-gradient(transparent, var(--base) 75%); }
+  }
+
+  /* ---------- first load: a short stagger; returning: just a fade ---------- */
+  html.js .b { opacity: 0; transform: translateY(14px); }
+  html.js .tile.b { transform: translateY(14px) scale(.94); }
+  html.go .b { opacity: 1; transform: none; transition: opacity .45s var(--smooth), transform .6s var(--spring); transition-delay: calc(var(--i, 0) * 40ms); }
+  html.go .tile.b { transform: none; }
+  html.returning .b, html.returning .tile.b { transform: none; }
+  html.returning.go .b { transition: opacity .35s var(--smooth); transition-delay: 0s; }
+
+  /* ---------- the intro (js/intro.js) ---------- */
+  #intro {
+    position: fixed; inset: 0; z-index: 100; display: none; overflow: hidden;
+    background: radial-gradient(circle at 50% 50%, #12243a 0%, #05080e 40%, #000 70%);
+    -webkit-mask-image: radial-gradient(circle at 50% 50%, transparent var(--hole, 0px), #000 calc(var(--hole, 0px) + 60px));
+            mask-image: radial-gradient(circle at 50% 50%, transparent var(--hole, 0px), #000 calc(var(--hole, 0px) + 60px));
+  }
+  html.intro-on #intro { display: block; }
+  html.intro-on { overflow: hidden; }
+  #intro canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .intro-ring { position: absolute; left: 50%; top: 50%; width: 0; height: 0; transform-style: preserve-3d; transform: perspective(900px) rotateX(-16deg) rotateY(var(--a, 0deg)); }
+  .intro-ring span {
+    position: absolute; left: -.5em; top: -.6em; width: 1em; text-align: center;
+    font: 500 20px/1.2 Geist, sans-serif; color: #e9f4ff; text-shadow: 0 0 10px rgba(160, 220, 255, .7);
+    backface-visibility: hidden; transform: rotateY(var(--r)) translateZ(var(--R, 260px));
+    transition: transform 1s cubic-bezier(.16, 1, .3, 1), opacity .8s;
+  }
+  #intro.out .intro-ring span { transform: rotateY(var(--r)) translateZ(calc(var(--R, 260px) * 2.2)); opacity: 0; }
+  html.intro-on .top, html.intro-on main { transform: scale(var(--intro-s, 1.06)); filter: blur(var(--intro-b, 10px)); }
+
+  /* ---------- reduced motion: everything stays still ---------- */
+  @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } *, *::before, *::after { transition: none !important; animation: none !important; } }
+  html.still .b { opacity: 1 !important; transform: none !important; }
+</style>
+<script type="importmap">{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js", "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/" } }</script>
+<script type="module" src="../js/intro.js"></script>
+<script type="module" src="../js/models.js"></script>
+</head>
+<body>
+<div id="intro" aria-hidden="true"><canvas></canvas><div class="intro-ring"></div></div>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></symbol>
+  <symbol id="i-out" viewBox="0 0 24 24"><path d="M7 17 17 7M8.5 7H17v8.5"/></symbol>
+  <symbol id="i-down" viewBox="0 0 24 24"><path d="M12 5v14M6 13l6 6 6-6"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2.5"/><path d="M8.5 11V8a3.5 3.5 0 0 1 7 0v3"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></symbol>
+  <symbol id="i-cube" viewBox="0 0 24 24"><path d="M12 3.2 19.8 7.6v8.8L12 20.8l-7.8-4.4V7.6z"/><path d="M4.2 7.6 12 12l7.8-4.4M12 12v8.8"/></symbol>
+  <symbol id="i-wave" viewBox="0 0 24 24"><path d="M4 10v4M8 7v10M12 4v16M16 8v8M20 10v4"/></symbol>
+  <symbol id="i-grid" viewBox="0 0 24 24"><rect x="4" y="4" width="7" height="7" rx="2"/><rect x="13" y="4" width="7" height="7" rx="2"/><rect x="4" y="13" width="7" height="7" rx="2"/><rect x="13" y="13" width="7" height="7" rx="2"/></symbol>
+  <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></symbol>
+</svg>
+
+<header class="top">
+  <a class="mark b" href="#" aria-label="Gabriel Schwarz, back to top"><i></i></a>
+  <nav aria-label="Sections">
+    <a class="b" href="#projects">Projects</a><a class="b" href="#elsewhere">Elsewhere</a><a class="b" href="#secret">Secret</a>
+  </nav>
+</header>
+
+<main>
+  <section aria-label="About">
+    <div class="grid">
+      <div class="tile hello w2 h2 b">
+        <div>
+          <h1>Gabriel Schwarz</h1>
+          <p>Things I build: tools, plug-ins, games, music and 3D prints.</p>
+        </div>
+        <div class="actions">
+          <a class="btn primary" href="#projects">See projects <svg class="ico"><use href="#i-down"/></svg></a>
+          <a class="btn secondary" href="#elsewhere">Elsewhere</a>
+        </div>
+      </div>
+
+      <div class="tile clock b" aria-label="Local time">
+        <span class="head label"><svg class="ico"><use href="#i-clock"/></svg>Local time</span>
+        <div>
+          <b id="clock">--:--<small>--</small></b>
+          <div class="tz label mono" id="tz"></div>
+        </div>
+      </div>
+
+      <a class="tile now b" href="/kingsfall/">
+        <span class="label"><i class="dot"></i>Now building</span>
+        <div>
+          <h3>Kingsfall</h3>
+          <div class="row"><span>Medieval real-time strategy</span><svg class="ico"><use href="#i-arrow"/></svg></div>
+        </div>
+      </a>
+
+      <div class="tile w2 b" id="elsewhere">
+        <span class="label">Elsewhere</span>
+        <div class="list">
+          <a class="item" href="https://makerworld.com/en/@gjoerk" target="_blank" rel="noopener">
+            <svg class="ico"><use href="#i-cube"/></svg>
+            <span><b>MakerWorld</b><small>3D print models · <span class="mono">@gjoerk</span></small></span>
+            <svg class="ico end"><use href="#i-out"/></svg>
+          </a>
+          <a class="item" href="https://soundcloud.com/swrz" target="_blank" rel="noopener">
+            <svg class="ico"><use href="#i-wave"/></svg>
+            <span><b>SoundCloud</b><small>Music · <span class="mono">@swrz</span></small></span>
+            <svg class="ico end"><use href="#i-out"/></svg>
+          </a>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="projects" aria-labelledby="projects-h">
+    <h2 class="sec-label label b" id="projects-h">Projects</h2>
+    <div class="grid">
+      <a class="tile proj w2 h2 b" href="/tastecherry/">
+        <div class="shot"><img src="../img/projects/tastecherry.webp" alt="" loading="lazy" style="object-position: 50% 30%"></div>
+        <div class="body">
+          <div class="meta"><span class="label">Web studio</span><svg class="ico"><use href="#i-arrow"/></svg></div>
+          <h3>tastecherry</h3>
+          <p class="desc">Websites with taste, at fixed prices. AI builds it, I make it good.</p>
+        </div>
+      </a>
+      <a class="tile proj w2 b" href="/deepstem/">
+        <div class="shot"><img src="../img/projects/deepstem.webp" alt="" loading="lazy" style="object-position: 50% 20%"></div>
+        <div class="body">
+          <div class="meta"><span class="label">VST3 plug-in</span><svg class="ico"><use href="#i-arrow"/></svg></div>
+          <h3>DeepStem</h3>
+          <p class="desc">Splits any song into stems, right inside your DAW.</p>
+        </div>
+      </a>
+      <a class="tile proj b" href="/chess/" data-model-host>
+        <span class="model" data-model="pawn" aria-hidden="true"></span>
+        <div class="body">
+          <div class="meta"><span class="label">Web app</span><svg class="ico"><use href="#i-arrow"/></svg></div>
+          <h3>Chess Companion</h3>
+          <p class="desc">Analyse games, solve rated puzzles and learn openings.</p>
+        </div>
+      </a>
+      <a class="tile proj b" href="/minecrawler/" data-model-host>
+        <span class="model" data-model="mine" aria-hidden="true"></span>
+        <div class="body">
+          <div class="meta"><span class="label">Browser game</span><svg class="ico"><use href="#i-arrow"/></svg></div>
+          <h3>Minecrawler</h3>
+          <p class="desc">A roguelike Minesweeper in a Windows 95 window.</p>
+        </div>
+      </a>
+      <a class="tile proj w2 b" href="https://nyon.space" target="_blank" rel="noopener">
+        <div class="shot"><img src="../img/projects/nyon.webp" alt="" loading="lazy" style="object-position: 50% 45%"></div>
+        <div class="body">
+          <div class="meta"><span class="label">Browser game</span><svg class="ico"><use href="#i-out"/></svg></div>
+          <h3>nyon.space</h3>
+          <p class="desc">Neon Core, an arcade survival game: shield the core from anomalies.</p>
+        </div>
+      </a>
+      <a class="tile proj w2 h2 b" href="/kingsfall/">
+        <div class="shot"><img src="../img/projects/kingsfall.webp" alt="" loading="lazy" style="object-position: 40% 30%"></div>
+        <div class="body">
+          <div class="meta"><span class="label">Browser game · in progress</span><svg class="ico"><use href="#i-arrow"/></svg></div>
+          <h3>Kingsfall</h3>
+          <p class="desc">Medieval real-time strategy with friends: build, raise an army, protect your king.</p>
+        </div>
+      </a>
+      <div class="tile secret w2 b" id="secret">
+        <span class="head label"><svg class="ico"><use href="#i-lock"/></svg>Secret</span>
+        <p>Not ready for the public yet.</p>
+        <form class="unlock" id="secret-form" autocomplete="off">
+          <label for="secret-pw" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)">Password</label>
+          <input class="field" id="secret-pw" type="password" placeholder="Password" required>
+          <button class="btn primary" type="submit">Unlock</button>
+        </form>
+        <p class="msg" id="secret-msg" role="status" aria-live="polite"></p>
+        <div class="list" id="secret-list" hidden></div>
+      </div>
+    </div>
+  </section>
+
+  <footer class="b">
+    <span>© <span id="year">2026</span> Gabriel Schwarz</span>
+    <span class="chip"><i></i>Today's colour <span class="mono" id="accent-id"></span></span>
+  </footer>
+</main>
+
+<nav class="tabs" aria-label="Sections">
+  <a href="#" data-sec="top"><svg class="ico"><use href="#i-grid"/></svg>Home</a>
+  <a href="#projects" data-sec="projects"><svg class="ico"><use href="#i-arrow"/></svg>Projects</a>
+  <a href="#elsewhere" data-sec="elsewhere"><svg class="ico"><use href="#i-link"/></svg>Elsewhere</a>
+  <a href="#secret" data-sec="secret"><svg class="ico"><use href="#i-lock"/></svg>Secret</a>
+</nav>
+<div class="tabs-fade" aria-hidden="true"></div>
+
+<script>
+(function () {
+  var root = document.documentElement;
+
+  // ---------- build-up: a short stagger once the intro has opened ----------
+  var items = document.querySelectorAll(".b");
+  items.forEach(function (el, i) { el.style.setProperty("--i", Math.min(i, 14)); });
+  function go() {
+    requestAnimationFrame(function () { requestAnimationFrame(function () {
+      root.classList.add("go");
+      try { sessionStorage.setItem("gs-built", "1"); } catch (e) {}
+      // afterwards the elements keep only their own (hover / press) transitions
+      setTimeout(function () { items.forEach(function (el) { el.classList.remove("b"); }); root.classList.remove("go"); }, 1400);
+    }); });
+  }
+  if (root.classList.contains("intro-hold")) {
+    new MutationObserver(function (_, obs) { if (!root.classList.contains("intro-hold")) { obs.disconnect(); go(); } })
+      .observe(root, { attributes: true, attributeFilter: ["class"] });
+  } else go();
+
+  // ---------- local time ----------
+  var clock = document.getElementById("clock");
+  function tick() {
+    var d = new Date(), p = function (n) { return String(n).padStart(2, "0"); };
+    clock.innerHTML = p(d.getHours()) + ":" + p(d.getMinutes()) + "<small>" + p(d.getSeconds()) + "</small>";
+  }
+  tick(); setInterval(tick, 1000);
+  try { document.getElementById("tz").textContent = Intl.DateTimeFormat().resolvedOptions().timeZone.replace(/_/g, " "); } catch (e) {}
+  document.getElementById("year").textContent = new Date().getFullYear();
+  document.getElementById("accent-id").textContent = root.dataset.accent;
+
+  // ---------- current section in the nav and the tab bar ----------
+  var links = document.querySelectorAll(".tabs a, .top nav a");
+  var secs = ["projects", "elsewhere", "secret"].map(function (id) { return document.getElementById(id); });
+  function mark() {
+    // the section that starts closest above the middle of the screen
+    var cur = "top", best = -Infinity;
+    if (scrollY > 40) secs.forEach(function (s) { var t = s.getBoundingClientRect().top; if (t < innerHeight * .45 && t > best) { best = t; cur = s.id; } });
+    if (innerHeight + scrollY >= document.documentElement.scrollHeight - 4) cur = "secret";
+    links.forEach(function (a) { var id = a.dataset.sec || a.getAttribute("href").slice(1); a.setAttribute("aria-current", id === cur ? "true" : "false"); });
+  }
+  addEventListener("scroll", function () { requestAnimationFrame(mark); }, { passive: true }); mark();
+
+  // ---------- secret projects: AES-GCM encrypted in secret.json ----------
+  var tile = document.getElementById("secret"), form = document.getElementById("secret-form"), input = document.getElementById("secret-pw");
+  var msg = document.getElementById("secret-msg"), list = document.getElementById("secret-list"), KEY = "gs-secret-pw", payload = null;
+  var b64 = function (s) { return Uint8Array.from(atob(s), function (c) { return c.charCodeAt(0); }); };
+  async function decrypt(pw) {
+    if (!payload) { var r = await fetch("../secret.json", { cache: "no-cache" }); if (!r.ok) throw new Error("missing"); payload = await r.json(); }
+    var base = await crypto.subtle.importKey("raw", new TextEncoder().encode(pw), "PBKDF2", false, ["deriveKey"]);
+    var key = await crypto.subtle.deriveKey({ name: "PBKDF2", hash: "SHA-256", salt: b64(payload.salt), iterations: payload.iterations }, base, { name: "AES-GCM", length: 256 }, false, ["decrypt"]);
+    return JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name: "AES-GCM", iv: b64(payload.iv) }, key, b64(payload.data))));
+  }
+  function el(tag, attrs, kids) { var e = document.createElement(tag); for (var k in attrs) e.setAttribute(k, attrs[k]); (kids || []).forEach(function (c) { e.append(c); }); return e; }
+  function render(projects, quiet) {
+    list.replaceChildren.apply(list, projects.map(function (p) {
+      var arrow = document.createElementNS("http://www.w3.org/2000/svg", "svg"); arrow.setAttribute("class", "ico end");
+      var use = document.createElementNS("http://www.w3.org/2000/svg", "use"); use.setAttribute("href", "#i-arrow"); arrow.append(use);
+      return el("a", { class: "item", href: p.href }, [el("img", { src: p.icon, alt: "" }), el("span", {}, [el("b", {}, [p.name]), el("small", {}, [p.description])]), arrow]);
+    }));
+    var lock = el("button", { class: "btn secondary relock", type: "button" }, ["Lock again"]);
+    lock.addEventListener("click", function () { try { sessionStorage.removeItem(KEY); } catch (e) {} list.hidden = true; lock.remove(); tile.classList.remove("open"); input.value = ""; });
+    list.hidden = false; tile.classList.add("open"); tile.append(lock);
+    if (!quiet) { tile.classList.remove("glow"); void tile.offsetWidth; tile.classList.add("glow"); }
+  }
+  form.addEventListener("submit", async function (e) {
+    e.preventDefault(); msg.textContent = "";
+    try { render(await decrypt(input.value)); try { sessionStorage.setItem(KEY, input.value); } catch (x) {} }
+    catch (err) { msg.textContent = err.message === "missing" ? "Couldn't load the list." : "That's not it."; input.classList.remove("wrong"); void input.offsetWidth; input.classList.add("wrong"); input.select(); }
+  });
+  var saved = null; try { saved = sessionStorage.getItem(KEY); } catch (e) {}
+  if (saved) decrypt(saved).then(function (p) { render(p, true); }, function () {});
+})();
+</script>
+</body>
+</html>
