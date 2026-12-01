@@ -31,6 +31,10 @@ html:not(.ready):not(.intro) .mark { opacity: 0; }
 /* the hero background fades in underneath */
 html.intro:not(.field-in) .field { opacity: 0; }
 
+/* ---------------- film grain, one layer over every section ---------------- */
+.grain { position: fixed; z-index: 90; inset: -100px; pointer-events: none; background-size: 192px 192px; opacity: .085; mix-blend-mode: hard-light; animation: grain .9s steps(1) infinite; }
+@keyframes grain { 0% { transform: translate(0, 0); } 17% { transform: translate(-37px, 23px); } 33% { transform: translate(51px, -41px); } 50% { transform: translate(-19px, 67px); } 67% { transform: translate(73px, 11px); } 83% { transform: translate(-61px, -53px); } }
+
 /* ---------------- search ---------------- */
 #search { position: fixed; z-index: 105; left: 50%; top: 18vh; width: min(480px, calc(100vw - 32px)); margin-left: calc(min(480px, calc(100vw - 32px)) / -2);
   padding: 8px; border-radius: 22px; background: rgba(35, 36, 40, .86); -webkit-backdrop-filter: blur(24px) saturate(160%); backdrop-filter: blur(24px) saturate(160%);
@@ -94,7 +98,7 @@ html.ready .hero h1 { opacity: 1; transform: none; }
 .band__bg { position: absolute; inset: 0; z-index: -1; }
 .band__line { position: relative; font-size: 18px; font-weight: 400; letter-spacing: -.005em; padding: 10px 4px; text-shadow: 0 0 18px rgba(20, 21, 23, .6); }
 .band:focus-visible { outline-offset: -6px; }
-footer { display: flex; flex-wrap: wrap; gap: 8px 24px; justify-content: flex-end; padding: 20px clamp(24px, 5vw, 80px) calc(20px + env(safe-area-inset-bottom)); background: var(--g0); color: var(--ink-3); font-size: 15px; border-top: 1px solid var(--hair); }
+footer { display: flex; flex-wrap: wrap; gap: 8px 24px; justify-content: center; padding: 20px clamp(24px, 5vw, 80px) calc(20px + env(safe-area-inset-bottom)); background: var(--g0); color: var(--ink-3); font-size: 15px; border-top: 1px solid var(--hair); }
 footer a { display: inline-flex; align-items: center; min-height: 44px; color: var(--ink-2); } footer a:hover { color: var(--ink); }
 
 /* ---------------- phone ---------------- */

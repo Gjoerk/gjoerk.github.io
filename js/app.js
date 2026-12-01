@@ -15,12 +15,12 @@ const A = { flare: "#ff2d6f", ember: "#ff5a1f", solar: "#ffd60a", volt: "#c6ff1a
 
 // ---------------- content ----------------
 const PROJECTS = [
-  { id: "kingsfall", name: "Kingsfall", accent: A.solar, kind: "Strategy game · in progress", line: "Medieval real-time strategy with friends: gather, build, raise an army and protect your king.", href: "../kingsfall/", cta: "Play Kingsfall", pos: "40% 35%", keys: "rts medieval multiplayer browser game castle" },
-  { id: "deepstem", name: "DeepStem", accent: A.aqua, kind: "VST3 plug-in · free beta", line: "Splits any song into vocals, drums, bass and other, right inside your DAW.", href: "../deepstem/", cta: "Get DeepStem", pos: "50% 25%", keys: "music audio stems vocals daw windows mac plugin" },
-  { id: "tastecherry", name: "tastecherry", accent: A.flare, kind: "Web studio · open for work", line: "Websites with taste, at fixed prices. AI builds the first draft; I do the part it can't.", href: "../tastecherry/", cta: "Visit tastecherry", pos: "50% 30%", keys: "website design studio hire" },
-  { id: "chess", name: "Chess Companion", accent: A.violet, on: "#fff", kind: "Web app", line: "Grade your games move by move, solve rated puzzles and drill your openings.", href: "../chess/", cta: "Open Chess Companion", pos: "50% 40%", keys: "chess puzzles openings analysis" },
+  { id: "kingsfall", name: "Kingsfall", accent: A.solar, kind: "Strategy game · in progress", line: "Medieval real-time strategy with friends: gather, build, raise an army and protect your king.", href: "/kingsfall/", cta: "Play Kingsfall", pos: "40% 35%", keys: "rts medieval multiplayer browser game castle" },
+  { id: "deepstem", name: "DeepStem", accent: A.aqua, kind: "VST3 plug-in · free beta", line: "Splits any song into vocals, drums, bass and other, right inside your DAW.", href: "/deepstem/", cta: "Get DeepStem", pos: "50% 25%", keys: "music audio stems vocals daw windows mac plugin" },
+  { id: "tastecherry", name: "tastecherry", accent: A.flare, kind: "Web studio · open for work", line: "Websites with taste, at fixed prices. AI builds the first draft; I do the part it can't.", href: "/tastecherry/", cta: "Visit tastecherry", pos: "50% 30%", keys: "website design studio hire" },
+  { id: "chess", name: "Chess Companion", accent: A.violet, on: "#fff", kind: "Web app", line: "Grade your games move by move, solve rated puzzles and drill your openings.", href: "/chess/", cta: "Open Chess Companion", pos: "50% 40%", keys: "chess puzzles openings analysis" },
   { id: "nyon", name: "nyon.space", accent: A.volt, kind: "Arcade game", line: "Neon Core: turn your shield around the core and hold off anomalies, swarms and bosses.", href: "https://nyon.space", cta: "Play nyon.space", pos: "50% 45%", ext: true, keys: "neon core arcade shield game" },
-  { id: "minecrawler", name: "Minecrawler", accent: A.ember, kind: "Browser game", line: "A roguelike Minesweeper: ten floors of mines, items and relics, in a Windows 95 window.", href: "../minecrawler/", cta: "Play Minecrawler", pos: "50% 40%", keys: "minesweeper roguelike windows 95 game" },
+  { id: "minecrawler", name: "Minecrawler", accent: A.ember, kind: "Browser game", line: "A roguelike Minesweeper: ten floors of mines, items and relics, in a Windows 95 window.", href: "/minecrawler/", cta: "Play Minecrawler", pos: "50% 40%", keys: "minesweeper roguelike windows 95 game" },
 ];
 const ELSEWHERE = [
   { id: "soundcloud", name: "SoundCloud", accent: A.ember, kind: "Music", href: "https://soundcloud.com/swrz", ext: true, keys: "music swrz songs" },
@@ -42,7 +42,7 @@ PROJECTS.forEach((p) => {
   if (p.ext) { a.target = "_blank"; a.rel = "noopener"; }
   a.style.setProperty("--a", p.accent);
   a.setAttribute("aria-label", `${p.name}, ${p.kind}`);
-  const url = p.ext ? p.href.replace(/^https?:\/\//, "") : "gabrielschwarz.com/" + p.href.replace(/^\.\.\//, "").replace(/\/$/, "");
+  const url = p.ext ? p.href.replace(/^https?:\/\//, "") : "gabrielschwarz.com/" + p.href.replace(/^\//, "").replace(/\/$/, "");
   a.innerHTML = `<div class="reflective-card__body">
       <canvas class="reflective-card__canvas" aria-hidden="true"></canvas>
       <div class="reflective-card__content">
@@ -61,7 +61,7 @@ new IntersectionObserver((es, obs) => {
   if (!es.some((e) => e.isIntersecting)) return;
   obs.disconnect();
   // the screenshot only lives in the metal, as its reflection
-  cardFx = cards.map((c, k) => { const img = new Image(); img.src = `../img/projects/${PROJECTS[k].id}.webp`; return reflectiveCard(c, { image: img, tint: PROJECTS[k].accent, grayscale: 1, blurStrength: 6, radius: 22, glare: 0.6 }); });
+  cardFx = cards.map((c, k) => { const img = new Image(); img.src = `/img/projects/${PROJECTS[k].id}.webp`; return reflectiveCard(c, { image: img, tint: PROJECTS[k].accent, grayscale: 1, blurStrength: 6, radius: 22, glare: 0.6 }); });
   // soft light beams behind the cards, kept faint
   beams(document.getElementById("beams"), { color: "#d9d9d4", beamWidth: 150, rotation: 28, speed: still ? 0 : 0.5, glow: 0.35, brightness: 0.9, fillLight: 0.15, grain: 0.25, opacity: 0.24, mouseInteraction: false, intro: !still, paused: still });
 }, { threshold: 0.2 }).observe(wall);
@@ -139,17 +139,61 @@ const bands = ELSEWHERE.map((e) => {
   main.append(a);
   return a;
 });
+// both screens share one colour that drifts slowly through the accents, so they stay a pair
+const DRIFT = [A.violet, A.aqua, A.mint, A.volt, A.solar, A.ember, A.flare];
+const STEP = 7000;   // ms per accent
+const rgb = (h) => [1, 3, 5].map((k) => parseInt(h.slice(k, k + 2), 16) / 255);
+const hex = (c) => "#" + c.map((v) => Math.round(Math.min(1, Math.max(0, v)) * 255).toString(16).padStart(2, "0")).join("");
+const mix = (a, b, t) => a.map((v, k) => v + (b[k] - v) * t);
+function drift(now) {
+  const f = (still ? 0 : now / STEP) % DRIFT.length, i = Math.floor(f), t = f - i;
+  const e = t * t * (3 - 2 * t);   // linger on each accent, glide between them
+  return mix(rgb(DRIFT[i]), rgb(DRIFT[(i + 1) % DRIFT.length]), e);
+}
+const shades = (c) => ({ horizon: mix(c, rgb("#141517"), 0.5), wave: c, crest: mix(c, [1, 1, 1], 0.7) });
 const BAND_FX = {
-  soundcloud: (el) => gradientWaves(el, { horizonColor: A.violet, waveColor: A.ember, crestColor: "#ffd9b8", backgroundColor: "#141517", speed: still ? 0 : 0.3, amplitude: 2.2, brightness: 0.85, grain: 0.12, sheen: 0.2, intro: !still, paused: still, mouseStrength: 0.4 }),
-  makerworld: (el) => topography(el, { color: A.mint, lineCount: 26, lineWidth: 1.1, elevation: 1.1, speed: still ? 0 : 0.18, glow: 0.45, brightness: 0.85, fog: 0.45, depthOfField: 0.35, mouseStrength: 0.5, clickEffect: "pulse", intro: !still }),
+  soundcloud: (el) => gradientWaves(el, { ...Object.fromEntries(Object.entries(shades(drift(performance.now()))).map(([k, v]) => [k + "Color", hex(v)])), backgroundColor: "#141517", speed: still ? 0 : 0.3, amplitude: 2.2, brightness: 0.85, grain: 0, sheen: 0.2, intro: !still, paused: still, mouseStrength: 0.4 }),
+  makerworld: (el) => topography(el, { color: hex(drift(performance.now())), lineCount: 26, lineWidth: 1.1, elevation: 1.1, speed: still ? 0 : 0.18, glow: 0.45, brightness: 0.85, fog: 0.45, depthOfField: 0.35, mouseStrength: 0.5, clickEffect: "pulse", intro: !still }),
 };
-bands.forEach((b) => new IntersectionObserver((es, obs) => { if (es.some((e) => e.isIntersecting)) { obs.disconnect(); BAND_FX[b.id](b.querySelector(".band__bg")); } }, { rootMargin: "25% 0px" }).observe(b));
+const bandFx = {}, onScreen = new Set();
+bands.forEach((b) => new IntersectionObserver((es) => {
+  const e = es[es.length - 1];
+  if (e.isIntersecting) { onScreen.add(b.id); if (!bandFx[b.id]) bandFx[b.id] = BAND_FX[b.id](b.querySelector(".band__bg")); tint(); }
+  else onScreen.delete(b.id);
+}, { rootMargin: "25% 0px" }).observe(b));
+let tinting = 0;
+function tint() {
+  if (still || tinting || !onScreen.size) return;
+  tinting = requestAnimationFrame(() => {
+    tinting = 0;
+    const c = drift(performance.now());
+    if (onScreen.has("soundcloud")) bandFx.soundcloud?.set(shades(c));
+    if (onScreen.has("makerworld")) bandFx.makerworld?.set({ color: hex(c) });
+    tint();
+  });
+}
 
 const foot = document.createElement("footer");
 foot.innerHTML = `<span style="display:inline-flex;align-items:center;min-height:44px">© ${new Date().getFullYear()} Gabriel Schwarz</span>`;
 document.body.append(foot);
 
 let IDS = ["home", ...PROJECTS.map((p) => p.id), ...ELSEWHERE.map((e) => e.id)];
+
+// ---------------- every load starts on the home screen ----------------
+if ("scrollRestoration" in history) history.scrollRestoration = "manual";
+if (location.hash) history.replaceState(null, "", location.pathname + location.search);
+scrollTo(0, 0);
+
+// ---------------- film grain over the whole site ----------------
+{
+  const c = document.createElement("canvas"); c.width = c.height = 192;
+  const g = c.getContext("2d"), d = g.createImageData(192, 192);
+  for (let k = 0; k < d.data.length; k += 4) { const v = Math.random() * 255; d.data[k] = d.data[k + 1] = d.data[k + 2] = v; d.data[k + 3] = 255; }
+  g.putImageData(d, 0, 0);
+  const grain = document.createElement("div"); grain.className = "grain"; grain.setAttribute("aria-hidden", "true");
+  grain.style.backgroundImage = `url(${c.toDataURL()})`;
+  document.body.append(grain);
+}
 
 // ---------------- hero gradient ----------------
 let field = null;
@@ -160,7 +204,7 @@ const startField = () => {
     colors: innerWidth > innerHeight
       ? ["#141517", "#16171a", "#18191d", "#1c1c24", "#2b2450", A.violet, A.aqua, A.mint]
       : ["#141517", "#17181b", "#1d1c26", "#2b2450", A.violet, A.aqua, A.mint],   // tall screens: the bloom rises from the bottom
-    type: "linear", angle: innerWidth > innerHeight ? 140 : 170, flow: 1, softness: 1, silk: 0.3, grainAmount: 0.07, contrast: 0.95, saturation: 0.85, intro: !still,
+    type: "linear", angle: innerWidth > innerHeight ? 140 : 170, flow: 1, softness: 1, silk: 0.3, grainAmount: 0, contrast: 0.95, saturation: 0.85, intro: !still,
   });
 };
 
@@ -184,7 +228,7 @@ function placeLogo() {
 }
 placeLogo();
 addEventListener("resize", placeLogo);
-function showLogo() { if (!logoMark.dataset.on) { logoMark.dataset.on = 1; metallicPaint(logoMark.querySelector(".chrome"), { imageSrc: "../logo.png", color: "#ffffff", scale: FILL, mouseTilt: 1, speed: 0.6, density: 2, distortion: 0.07, dispersion: 0.3, intro: !still }); } }
+function showLogo() { if (!logoMark.dataset.on) { logoMark.dataset.on = 1; metallicPaint(logoMark.querySelector(".chrome"), { imageSrc: "/logo.png", color: "#ffffff", scale: FILL, mouseTilt: 1, speed: 0.6, density: 2, distortion: 0.07, dispersion: 0.3, intro: !still }); } }
 
 // ---------------- the site appears ----------------
 function showSite() {
