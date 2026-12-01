@@ -1,11 +1,11 @@
-import { grainient } from "./grainient.js?v=202612012347";
-import { optionWheel } from "./wheel.js?v=202612012347";
-import { reflectiveCard } from "./reflective.js?v=202612012347";
-import { beams } from "./beams.js?v=202612012347";
-import { waves } from "./lines.js?v=202612012347";
-import { liquidChrome } from "./chrome.js?v=202612012347";
-import { filmGrain } from "./grain.js?v=202612012347";
-import { metallicPaint } from "./metallic.js?v=202612012347";
+import { grainient } from "./grainient.js?v=202612012351";
+import { optionWheel } from "./wheel.js?v=202612012351";
+import { reflectiveCard } from "./reflective.js?v=202612012351";
+import { beams } from "./beams.js?v=202612012351";
+import { waves } from "./lines.js?v=202612012351";
+import { liquidChrome } from "./chrome.js?v=202612012351";
+import { filmGrain } from "./grain.js?v=202612012351";
+import { metallicPaint } from "./metallic.js?v=202612012351";
 
 const root = document.documentElement;
 const still = root.classList.contains("still");
@@ -208,6 +208,8 @@ const paintMood = () => {
   root.style.setProperty("--mood", A[mood]);
   moodBtn.setAttribute("aria-label", `Change mood (now ${NAMES[mood]})`);
   moodWrap.classList.toggle("is-daily", mood === DAILY);
+  // phones have no hover: while another mood is on, "daily" stays under the pill
+  moodWrap.classList.toggle("away", touch && mood !== DAILY);
 };
 paintMood();
 // a new mood: the gradient glides over, the coloured cards follow
@@ -235,7 +237,7 @@ moodBtn.addEventListener("click", (e) => {
   const rest = ORDER.filter((m) => m !== mood);
   setMood(rest[Math.floor(Math.random() * rest.length)]);
   // touch has no hover: keep "daily" in reach for a few seconds after a tap
-  if (e.pointerType && e.pointerType !== "mouse") { moodWrap.classList.add("peek"); clearTimeout(peek); peek = setTimeout(() => moodWrap.classList.remove("peek"), 3500); }
+  if (touch || (e.pointerType && e.pointerType !== "mouse")) { moodWrap.classList.add("peek"); clearTimeout(peek); peek = setTimeout(() => moodWrap.classList.remove("peek"), 3500); }
 });
 document.getElementById("daily").addEventListener("click", () => setMood(DAILY));
 // hover is tracked by mouse only, so a tap on a phone never leaves the pill stuck open

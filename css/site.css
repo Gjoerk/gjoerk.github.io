@@ -90,10 +90,11 @@ html.ready .mood-wrap, html.ready .clock { opacity: 1; }
 /* "daily" sits just below the pill; an invisible bridge keeps the hover alive on the way down to it */
 .mood-wrap::after { content: ""; position: absolute; left: -8px; right: -8px; top: 100%; height: 40px; pointer-events: none; }
 .mood-wrap.hover::after { pointer-events: auto; }
+@media (pointer: coarse) { .daily { min-height: 30px; padding: 4px 12px; font-size: 13px; } }   /* big enough to tap */
 .daily { position: absolute; z-index: 1; left: 50%; top: calc(100% + 8px); transform: translate(-50%, -4px) scale(.9); padding: 1px 8px 2px; border: 0; border-radius: 999px; cursor: pointer;
   min-height: 24px; font-size: 12px; line-height: 1.4; letter-spacing: .01em; color: var(--ink); background: color-mix(in srgb, var(--mood) 18%, transparent); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--mood) 55%, transparent); opacity: 0; pointer-events: none; transition: opacity .25s var(--ease), transform .35s var(--spring); }
-.mood-wrap.hover .daily, .mood-wrap:has(:focus-visible) .daily, .mood-wrap.peek .daily { opacity: 1; pointer-events: auto; transform: translate(-50%, 0); }
+.mood-wrap.hover .daily, .mood-wrap:has(:focus-visible) .daily, .mood-wrap.peek .daily, .mood-wrap.away .daily { opacity: 1; pointer-events: auto; transform: translate(-50%, 0); }
 .mood-wrap.is-daily .daily { color: var(--ink-3); cursor: default; }
 .daily:hover { background: color-mix(in srgb, var(--mood) 34%, transparent); }
 /* clock: bottom centre; the sky for the time of day rises above it on hover */
