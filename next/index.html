@@ -15,26 +15,20 @@
 <link rel="stylesheet" href="css/splitflap.css">
 <link rel="stylesheet" href="css/site.css">
 <script>
-  // first visit in this browser session plays the intro (?intro replays it)
+  // the intro plays on every load (not with reduced motion)
   (function () {
-    var d = document.documentElement, seen = false;
-    try { seen = !!sessionStorage.getItem("gs-next-intro"); } catch (e) {}
-    if (/intro/.test(location.search)) seen = false;
+    var d = document.documentElement;
     if (matchMedia("(prefers-reduced-motion: reduce)").matches) d.classList.add("still");
-    d.classList.add(seen || d.classList.contains("still") ? "skip-intro" : "intro");
+    d.classList.add(d.classList.contains("still") ? "skip-intro" : "intro");
   })();
 </script>
 </head>
 <body>
 
-<!-- intro: split-flap board, then the orb says welcome -->
+<!-- intro: the split-flap board -->
 <div id="intro" aria-hidden="true">
   <div class="board" id="board"></div>
-  <p class="welcome" id="welcome">Welcome</p>
 </div>
-
-<!-- the orb: welcome on arrival, search afterwards -->
-<button id="orb" type="button" aria-label="Search the site" aria-controls="search" aria-expanded="false"></button>
 
 <div id="search" role="dialog" aria-label="Search" hidden>
   <input id="q" type="search" placeholder="Search" autocomplete="off" spellcheck="false" aria-controls="results">

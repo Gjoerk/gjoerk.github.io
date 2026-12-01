@@ -1,5 +1,4 @@
 import { splitFlap } from "./splitflap.js";
-import { strands } from "./strands.js";
 import { grainient } from "./grainient.js";
 import { optionWheel } from "./wheel.js";
 
@@ -9,7 +8,6 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // the seven accents
 const A = { flare: "#ff2d6f", ember: "#ff5a1f", solar: "#ffd60a", volt: "#c6ff1a", mint: "#2bf5a8", aqua: "#00d4ff", violet: "#6f4cff" };
-const PALETTE = Object.values(A);
 
 // ---------------- content ----------------
 const PROJECTS = [
@@ -65,26 +63,6 @@ const startField = () => {
   });
 };
 
-// ---------------- the orb ----------------
-const orb = document.getElementById("orb");
-let orbFx = null;
-const BIG = () => Math.round(Math.min(innerWidth * 0.56, innerHeight * 0.52, 420));
-const SMALL = () => (innerWidth < 760 ? 60 : 68);
-const place = (mode) => {
-  const s = mode === "center" ? BIG() : SMALL();
-  const inset = innerWidth < 760 ? 14 : 22;
-  orb.style.width = orb.style.height = s + "px";
-  if (mode === "center") { orb.style.left = (innerWidth - s) / 2 + "px"; orb.style.top = (innerHeight - s) / 2 + "px"; }
-  else { orb.style.left = innerWidth - s - inset + "px"; orb.style.top = innerHeight - s - inset - (innerWidth < 760 ? 8 : 0) + "px"; }
-};
-let orbMode = "center";
-addEventListener("resize", () => place(orbMode));
-const startOrb = (energy) => {
-  if (orbFx) return;
-  orbFx = strands(orb, { colors: PALETTE, glass: true, energy, intro: !still, interactive: true });
-  if (!orbFx) orb.classList.add("flat");
-};
-
 // ---------------- the site appears ----------------
 let shownAt = 0;
 function showSite() {
@@ -95,37 +73,20 @@ function showSite() {
 }
 
 async function intro() {
-  // 1 · split-flap board
+  // the split-flap board spells the address, then opens onto the site
   const board = document.getElementById("board");
   const n = 18, gap = innerWidth < 760 ? 3 : 6;
   const size = Math.max(16, Math.min(64, (Math.min(innerWidth - 48, 1100) - gap * (n - 1)) / (n * 0.78)));
   await splitFlap(board, { text: "gabrielschwarz.com", fontSize: size, gap, tileRadius: Math.max(4, size * 0.13), tileColor: "#2a2b30", textColor: "#f2f2f0" });
-  await wait(700);
-  // 2 · the orb appears and says welcome
+  await wait(650);
   board.classList.add("out");
-  place("center"); startOrb(0.7); orb.classList.add("on");
-  orb.setAttribute("aria-label", "Enter the site");
-  const welcome = document.getElementById("welcome");
-  await wait(250); welcome.classList.add("on");
-  // 3 · a tap (or a few seconds) sends it to the corner
-  await new Promise((go) => {
-    const done = () => { removeEventListener("pointerdown", done); removeEventListener("keydown", key); clearTimeout(t); go(); };
-    const key = (e) => { if (e.key === "Enter" || e.key === " " || e.key === "Escape") done(); };
-    const t = setTimeout(done, 7000);
-    addEventListener("pointerdown", done); addEventListener("keydown", key);
-  });
-  orbFx?.pulse();
-  welcome.classList.add("out");
-  orb.classList.add("fly"); orbMode = "dock"; place("dock");
-  orbFx?.set({ energy: 0.45 });
   document.getElementById("intro").classList.add("out");
   showSite();
-  try { sessionStorage.setItem("gs-next-intro", "1"); } catch (e) {}
-  setTimeout(() => { orb.classList.remove("fly"); document.getElementById("intro").remove(); orb.setAttribute("aria-label", "Search the site"); }, 950);
+  setTimeout(() => document.getElementById("intro").remove(), 950);
 }
 
 if (root.classList.contains("intro")) intro();
-else { orbMode = "dock"; place("dock"); startOrb(0.45); orb.classList.add("on"); document.getElementById("intro").remove(); showSite(); }
+else { document.getElementById("intro").remove(); showSite(); }
 
 // ---------------- search ----------------
 const panel = document.getElementById("search"), q = document.getElementById("q"), results = document.getElementById("results");
@@ -144,17 +105,14 @@ function render() {
 }
 function openSearch() {
   if (!panel.hidden) return;
-  panel.hidden = false; orb.setAttribute("aria-expanded", "true");
+  panel.hidden = false;
   q.value = ""; cursor = 0; render(); q.focus({ preventScroll: true });
-  orbFx?.set({ energy: 0.9 });
 }
 function closeSearch() {
   if (panel.hidden) return;
-  panel.hidden = true; orb.setAttribute("aria-expanded", "false");
-  orbFx?.set({ energy: 0.45 });
+  panel.hidden = true;
 }
-orb.addEventListener("click", () => { if (root.classList.contains("intro") || performance.now() - shownAt < 900) return; panel.hidden ? openSearch() : closeSearch(); });
-q.addEventListener("input", () => { cursor = 0; render(); orbFx?.pulse(); });
+q.addEventListener("input", () => { cursor = 0; render(); });
 q.addEventListener("keydown", (e) => {
   if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); cursor = (cursor + (e.key === "ArrowDown" ? 1 : -1) + hits.length) % Math.max(hits.length, 1); render(); }
   if (e.key === "Enter" && hits[cursor]) { e.preventDefault(); results.querySelector(`[data-i="${cursor}"]`).click(); }
@@ -168,7 +126,7 @@ addEventListener("keydown", (e) => {
   if (e.key === "Escape") closeSearch();
   if ((e.key === "k" && (e.metaKey || e.ctrlKey)) || (e.key === "/" && document.activeElement === document.body)) { e.preventDefault(); openSearch(); }
 });
-addEventListener("pointerdown", (e) => { if (!panel.hidden && !panel.contains(e.target) && !orb.contains(e.target)) closeSearch(); });
+addEventListener("pointerdown", (e) => { if (!panel.hidden && !panel.contains(e.target)) closeSearch(); });
 
 // ---------------- navigation wheel ----------------
 const nav = document.getElementById("nav");
@@ -177,11 +135,12 @@ const ACCENTS = ["#f2f2f0", ...PROJECTS.map((p) => p.accent)];
 const phone = matchMedia("(max-width: 760px)");
 const dots = document.getElementById("dots");
 dots.innerHTML = ACCENTS.map((c) => `<i style="--c:${c}"></i>`).join("");
-let navigating = 0, idle = 0;
+let idle = 0, back = 0;
 const wheel = optionWheel(document.getElementById("wheel"), {
   items: LABELS, defaultSelected: 0, label: "Sections",
   textColor: "#8e8e8a", activeColor: ACCENTS[0], fontSize: 1.05, spacing: 1.7, tilt: 7, blur: 1.4, fade: 0.2, minOpacity: 0.12, inset: 26, smoothing: 180,
-  onChange: (i) => { mark(i); clearTimeout(navigating); navigating = setTimeout(() => { goTo(i, true); }, 160); },
+  onChange: (i) => wheel && wheel.setActiveColor(ACCENTS[i]),   // turning the wheel only browses
+  onPick: (i) => goTo(i, true),                                  // a click or Enter opens the section
 });
 function mark(i) {
   wheel.setActiveColor(ACCENTS[i]);
@@ -198,14 +157,17 @@ function goTo(i, fromWheel) {
 const activate = () => { nav.classList.add("is-active"); clearTimeout(idle); idle = setTimeout(() => nav.classList.remove("is-active"), phone.matches ? 1600 : 1200); };
 nav.addEventListener("pointerdown", activate);
 nav.addEventListener("pointermove", (e) => { if (e.buttons) activate(); });
+// browsed but not picked: the wheel drifts back to the section on screen
+nav.addEventListener("pointerleave", () => { clearTimeout(back); back = setTimeout(() => { lockSync = false; sync(true); }, 1400); });
+nav.addEventListener("pointerenter", () => clearTimeout(back));
 
 // the section on screen drives the wheel
 let lockSync = false, unlock = 0;
-const sync = () => {
-  if (lockSync) return;
+const sync = (force) => {
+  if (lockSync || (!force && nav.matches(":hover"))) return;
   let best = 0, bd = Infinity;
   sections.forEach((s, k) => { const r = s.getBoundingClientRect(), d = Math.abs(r.top + r.height / 2 - innerHeight / 2); if (d < bd) { bd = d; best = k; } });
-  if (best !== wheel.index) { wheel.select(best, { silent: true }); mark(best); }
+  if (best !== wheel.index || force) { wheel.select(best, { silent: true }); mark(best); }
 };
 addEventListener("scroll", () => requestAnimationFrame(sync), { passive: true });
 mark(0);
