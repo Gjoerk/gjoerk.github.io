@@ -1,11 +1,13 @@
 // Option wheel, ported from React Bits "OptionWheel" (reactbits.dev, MIT + Commons
 // Clause, © David Haz) to plain DOM. Same curve, easing, wheel/drag/keys handling.
+// onChange fires while it turns, onPick on a click or Enter.
 // Returns { select(index, { silent }), get index }.
 
 export function optionWheel(root, {
   items,
   defaultSelected = 0,
   onChange,
+  onPick,
   textColor = "#a6a6a6",
   activeColor = "#ffffff",
   side = "left",
@@ -100,9 +102,10 @@ export function optionWheel(root, {
   });
   const end = () => { if (!drag) return; drag = null; root.classList.remove("option-wheel--dragging"); if (dragMoved) apply(target, true); };
   root.addEventListener("pointerup", end); root.addEventListener("pointercancel", end);
-  const clickItem = (i) => { if (dragMoved) return; apply(target + (i - Math.round(target)), true); };
+  const clickItem = (i) => { if (dragMoved) return; apply(target + (i - Math.round(target)), true); onPick?.(i, items[i]); };
   root.addEventListener("keydown", (e) => {
     const delta = e.key === "ArrowUp" || e.key === "ArrowLeft" ? -1 : e.key === "ArrowDown" || e.key === "ArrowRight" ? 1 : null;
+    if ((e.key === "Enter" || e.key === " ") && onPick) { e.preventDefault(); onPick(selected, items[selected]); return; }
     if (delta == null) return;
     e.preventDefault(); apply(Math.round(target) + delta, true);
   });
