@@ -180,8 +180,10 @@ html.ready .mood-wrap, html.ready .clock { opacity: 1; }
   .dots i.on { opacity: 1; background: var(--mood); transform: scale(1.6); }
   .wheel-wrap { opacity: 0; pointer-events: none; transition: opacity .25s var(--ease), transform .4s var(--spring); }
   .option-wheel__item { will-change: transform, opacity; }
-  .nav.is-active { width: 82vw; }
-  .nav.is-active::before { content: ""; position: absolute; inset: -20vh 0; background: rgba(20, 21, 23, .95); border-radius: 0 28px 28px 0; box-shadow: 20px 0 60px rgba(0, 0, 0, .45); }
+  /* open: the wheel gets the whole screen height, over everything, on a full-screen graphite scrim */
+  .nav.is-active { z-index: 95; top: 0; height: 100svh; width: 100vw; transform: none; }
+  .nav::before { content: ""; position: fixed; inset: 0; background: linear-gradient(90deg, #141517, #141517 72%, rgba(20, 21, 23, .9)); opacity: 0; pointer-events: none; transition: opacity .25s var(--ease); }
+  .nav.is-active::before { opacity: 1; }
   .nav.is-active .wheel-wrap { opacity: 1; pointer-events: auto; transform: scale(1.25); }
   .nav.is-active .dots { opacity: 0; }
   .nav:hover .wheel-wrap { transform: none; }

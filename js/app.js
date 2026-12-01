@@ -1,11 +1,11 @@
-import { grainient } from "./grainient.js?v=202612012351";
-import { optionWheel } from "./wheel.js?v=202612012351";
-import { reflectiveCard } from "./reflective.js?v=202612012351";
-import { beams } from "./beams.js?v=202612012351";
-import { waves } from "./lines.js?v=202612012351";
-import { liquidChrome } from "./chrome.js?v=202612012351";
-import { filmGrain } from "./grain.js?v=202612012351";
-import { metallicPaint } from "./metallic.js?v=202612012351";
+import { grainient } from "./grainient.js?v=202612012353";
+import { optionWheel } from "./wheel.js?v=202612012353";
+import { reflectiveCard } from "./reflective.js?v=202612012353";
+import { beams } from "./beams.js?v=202612012353";
+import { waves } from "./lines.js?v=202612012353";
+import { liquidChrome } from "./chrome.js?v=202612012353";
+import { filmGrain } from "./grain.js?v=202612012353";
+import { metallicPaint } from "./metallic.js?v=202612012353";
 
 const root = document.documentElement;
 const still = root.classList.contains("still");
@@ -389,7 +389,7 @@ let busy = false;                 // the reader has the wheel in hand: the page 
 let lockSync = false, unlock = 0, fold = 0, back = 0;
 const wheel = optionWheel(document.getElementById("wheel"), {
   items: LABELS, defaultSelected: 0, label: "Sections",
-  textColor: "#8e8e8a", activeColor: "var(--mood)", fontSize: 1.05, spacing: 1.7, tilt: phone.matches ? 2.5 : 7, blur: phone.matches ? 0 : 1.4, fade: phone.matches ? 0.11 : 0.2, minOpacity: phone.matches ? 0.25 : 0.12, inset: phone.matches ? 34 : 26, smoothing: 180,
+  textColor: "#8e8e8a", activeColor: "var(--mood)", fontSize: 1.05, spacing: 1.7, tilt: phone.matches ? 1.4 : 7, blur: phone.matches ? 0 : 1.4, fade: phone.matches ? 0.11 : 0.2, minOpacity: phone.matches ? 0.25 : 0.12, inset: phone.matches ? 40 : 26, smoothing: 180,
   // turning the wheel only browses
   onPick: (i) => goTo(i, true),                                  // a click, tap or Enter opens the section
 });
