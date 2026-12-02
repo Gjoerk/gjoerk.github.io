@@ -166,9 +166,10 @@ html.ready .mood-wrap, html.ready .clock { opacity: 1; }
   touch-action: pan-y; cursor: grab; outline: none; -webkit-user-select: none; user-select: none; }
 .cards.is-drum.is-dragging { cursor: grabbing; }
 .cards.is-drum .card { position: absolute; left: 50%; top: 50%; flex: none; width: var(--drum-w); height: var(--drum-h); aspect-ratio: auto;
-  margin: calc(var(--drum-h) / -2) 0 0 calc(var(--drum-w) / -2); transition: opacity .4s var(--ease), filter .4s var(--ease);
+  margin: calc(var(--drum-h) / -2) 0 0 calc(var(--drum-w) / -2); transition: none;
   -webkit-backface-visibility: hidden; backface-visibility: hidden; touch-action: pan-y; cursor: inherit; scroll-snap-align: none; }
-.cards.is-drum .card::after { content: ""; position: absolute; inset: 0; z-index: 5; border-radius: 22px; background: #141517; opacity: var(--drum-shade, 0); pointer-events: none; }
+.cards.is-drum .card { will-change: transform; }
+.drum__shade { position: absolute; inset: 0; z-index: 5; border-radius: 22px; background: #141517; opacity: 0; pointer-events: none; will-change: opacity; }
 .cards.is-drum .card.lit, .cards.is-drum .card:hover { transform: none; }
 .cards.is-drum .card .reflective-card__name { font-size: clamp(22px, 2vw, 28px); }
 /* desktop: grid / carousel switch, top right of the section */

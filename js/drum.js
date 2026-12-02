@@ -25,6 +25,7 @@ export function drum(root, {
   backs = true,
   sensitivity = 1,        // degrees turned per pixel dragged, relative to rolling the drum's surface           // the far side of the ring shows too, turned to face you
   onChange,
+  onMotion,               // (true) when the drum starts turning, (false) once it rests
 } = {}) {
   const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
   const state = { angle: 0, velocity: 0, target: null, drag: false, press: null, raf: 0, last: 0, active: -1, suppressClick: false };
@@ -44,16 +45,26 @@ export function drum(root, {
     render();
   }
 
+  // per frame only a transform and an opacity change (both handled by the GPU); everything that would
+  // make the browser restyle or repaint a card (stacking, visibility, classes) is written only when it changes
+  const memo = new WeakMap();
+  const shadeOf = (card) => card.querySelector(":scope > .drum__shade") || card.appendChild(Object.assign(document.createElement("span"), { className: "drum__shade" }));
   function render() {
     list.forEach((card, i) => {
       const base = i * step, a = base + state.angle;
       const facing = Math.cos(wrap(a) * TO_RAD), away = facing < -0.05;
+      let m = memo.get(card);
+      if (!m) memo.set(card, (m = { shade: shadeOf(card), z: "", vis: "", front: null, op: "" }));
       // a card on the far side turns round on the spot, so you see its face (not a mirror image) behind the others
-      card.style.transform = `translateZ(${-R}px) rotateX(${tilt}deg) rotateY(${a}deg) translateZ(${R}px)${away && backs ? " rotateY(180deg)" : ""}`;
-      card.style.setProperty("--drum-shade", (depthFade * Math.pow((1 - facing) / 2, 1.25)).toFixed(3));
-      card.style.zIndex = String(Math.round(facing * 100) + 100);
-      card.style.visibility = away && !backs ? "hidden" : "";
-      card.classList.toggle("is-front", Math.abs(wrap(a)) < step / 2);
+      card.style.transform = `translateZ(${-R}px) rotateX(${tilt}deg) rotateY(${a.toFixed(2)}deg) translateZ(${R.toFixed(1)}px)${away && backs ? " rotateY(180deg)" : ""}`;
+      const op = (depthFade * Math.pow((1 - facing) / 2, 1.25)).toFixed(2);
+      if (op !== m.op) { m.op = op; m.shade.style.opacity = op; }
+      const z = String(Math.round(facing * 4) + 10);   // a few depth layers are enough to stack six cards
+      if (z !== m.z) { m.z = z; card.style.zIndex = z; }
+      const vis = away && !backs ? "hidden" : "";
+      if (vis !== m.vis) { m.vis = vis; card.style.visibility = vis; }
+      const front = Math.abs(wrap(a)) < step / 2;
+      if (front !== m.front) { m.front = front; card.classList.toggle("is-front", front); }
     });
     const index = ((Math.round(-state.angle / step) % list.length) + list.length) % list.length || 0;
     if (index !== state.active) { state.active = index; onChange?.(index, list[index]); }
@@ -82,9 +93,12 @@ export function drum(root, {
       }
     }
     render();
-    if (busy) wake();
+    if (busy || state.drag) wake();
+    else moving(false);
   }
-  const wake = () => { if (!state.raf) { state.last = performance.now(); state.raf = requestAnimationFrame(frame); } };
+  let inMotion = false;
+  const moving = (on) => { if (on !== inMotion) { inMotion = on; onMotion?.(on); } };
+  const wake = () => { if (!state.raf) { moving(true); state.last = performance.now(); state.raf = requestAnimationFrame(frame); } };
 
   function focus(i, instant) {
     // the shortest way round to card i
@@ -114,7 +128,7 @@ export function drum(root, {
     const now = performance.now();
     p.samples.push({ t: now, a: state.angle });
     while (p.samples.length > 2 && now - p.samples[0].t > 110) p.samples.shift();
-    render();
+    wake();   // drawn on the next frame, however many pointer events arrive
   };
   const up = (e) => {
     const p = state.press;
@@ -162,7 +176,7 @@ export function drum(root, {
       root.removeEventListener("pointerup", up); root.removeEventListener("pointercancel", up);
       root.removeEventListener("click", click, true); root.removeEventListener("keydown", key);
       root.style.perspective = ""; root.classList.remove("is-dragging");
-      list.forEach((c) => { c.style.transform = ""; c.style.zIndex = ""; c.style.visibility = ""; c.style.removeProperty("--drum-shade"); c.classList.remove("is-front"); });
+      list.forEach((c) => { c.querySelector(":scope > .drum__shade")?.remove(); c.style.transform = ""; c.style.zIndex = ""; c.style.visibility = ""; c.style.removeProperty("--drum-shade"); c.classList.remove("is-front"); });
     },
   };
 }

@@ -507,7 +507,7 @@ export function beams(container, {
         Math.abs((engaged ? 1 : 0) - state.reach) > 0.002 ||
         Math.abs(pointer.x - state.x) + Math.abs(pointer.y - state.y) > 0.3;
       // keeps going only while it is on screen
-      if ((moving || settling) && visible && !document.hidden) raf = requestAnimationFrame(frame);
+      if ((moving || (settling && !s.paused)) && visible && !document.hidden) raf = requestAnimationFrame(frame);   // paused means still
       else { raf = 0; last = 0; }
     };
 

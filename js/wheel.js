@@ -118,7 +118,7 @@ export function optionWheel(root, {
 
   mark(); apply(target, false, true);
   return {
-    select(i, { silent = false } = {}) { apply(i, true, silent); },
+    select(i, { silent = false, instant = false } = {}) { apply(i, true, silent, instant); },
     get index() { return selected; },
     setActiveColor(c) { root.style.setProperty("--ow-active-color", c); },
     // same number of options, new order

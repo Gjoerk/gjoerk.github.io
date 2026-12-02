@@ -1,12 +1,12 @@
-import { grainient } from "./grainient.js?v=202612020916";
-import { optionWheel } from "./wheel.js?v=202612020916";
-import { reflectiveCard } from "./reflective.js?v=202612020916";
-import { beams } from "./beams.js?v=202612020916";
-import { waves } from "./lines.js?v=202612020916";
-import { liquidChrome } from "./chrome.js?v=202612020916";
-import { filmGrain } from "./grain.js?v=202612020916";
-import { drum } from "./drum.js?v=202612020916";
-import { metallicPaint } from "./metallic.js?v=202612020916";
+import { grainient } from "./grainient.js?v=202612021002";
+import { optionWheel } from "./wheel.js?v=202612021002";
+import { reflectiveCard } from "./reflective.js?v=202612021002";
+import { beams } from "./beams.js?v=202612021002";
+import { waves } from "./lines.js?v=202612021002";
+import { liquidChrome } from "./chrome.js?v=202612021002";
+import { filmGrain } from "./grain.js?v=202612021002";
+import { drum } from "./drum.js?v=202612021002";
+import { metallicPaint } from "./metallic.js?v=202612021002";
 
 const root = document.documentElement;
 const still = root.classList.contains("still");
@@ -75,7 +75,7 @@ new IntersectionObserver((es, obs) => {
   if (!es.some((e) => e.isIntersecting)) return;
   obs.disconnect();
   // the screenshot only lives in the metal, as its reflection
-  cardFx = cards.map((c, k) => { const img = new Image(); img.src = `/img/projects/${PROJECTS[k].id}.webp`; return reflectiveCard(c, { image: img, tint: CHROME, grayscale: 1, blurStrength: 5, roughness: 0.16, shine: 1.6, glare: 0.9, radius: 22 }); });
+  cardFx = cards.map((c, k) => { const img = new Image(); img.src = `/img/projects/${PROJECTS[k].id}.webp`; return reflectiveCard(c, { image: img, tint: CHROME, grayscale: 1, blurStrength: 5, roughness: 0.16, shine: 1.6, glare: 0.9, radius: 22, intro: !touch }); });
   paintCards();
   // soft light beams behind the cards, kept faint
   beamsFx = beams(document.getElementById("beams"), { color: "#d9d9d4", beamWidth: 150, rotation: 28, speed: still ? 0 : 0.5, glow: 0.35, brightness: 0.9, fillLight: 0.15, grain: 0, opacity: 0.24, mouseInteraction: false, dpr: SOFT, intro: !still, paused: still });
@@ -398,7 +398,8 @@ const wheel = optionWheel(document.getElementById("wheel"), {
 function mark(i) {
   [...dots.children].forEach((d, k) => d.classList.toggle("on", k === i));
 }
-function show(i) { if (i !== wheel.index) wheel.select(i, { silent: true }); mark(i); }
+// folded into the dots on a phone, the wheel jumps (nothing to animate that anyone can see)
+function show(i) { if (i !== wheel.index) wheel.select(i, { silent: true, instant: phone.matches && !nav.classList.contains("is-active") }); mark(i); }
 
 function goTo(i, fromWheel) {
   if (i < 0) return;
@@ -549,7 +550,10 @@ function useDrum(on) {
       cards: () => [...cardsEl.children],
       width: () => (phone.matches ? Math.min(innerWidth * 0.74, 340) : Math.min(300, innerHeight * 0.5 * 0.66)),
       aspect: 0.66, gap: phone.matches ? 14 : 34, tilt: phone.matches ? -9 : -7, perspective: phone.matches ? 1000 : 1700, momentum: 0.6, depthFade: 0.72, sensitivity: phone.matches ? 1.5 : 1,
-      onChange: (i, card) => { here = front = card.dataset.id; paintCards(); sync(); },
+      // while it turns only the wheel follows; the colour moves to the new front card once the drum rests,
+      // and on a phone the light beams behind hold still so the drum gets every frame
+      onChange: (i, card) => { here = front = card.dataset.id; sync(); },
+      onMotion: (on) => { if (!on) paintCards(); if (touch && !still) { beamsFx?.set({ paused: on }); logoFx?.set({ paused: on }); } },
     });
     const at = [...cardsEl.children].findIndex((c) => c.dataset.id === here);
     if (at > 0) drumFx.focus(at, true);
