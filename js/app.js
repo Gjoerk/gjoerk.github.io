@@ -1,12 +1,12 @@
-import { grainient } from "./grainient.js?v=202612021111";
-import { optionWheel } from "./wheel.js?v=202612021111";
-import { reflectiveCard } from "./reflective.js?v=202612021111";
-import { beams } from "./beams.js?v=202612021111";
-import { waves } from "./lines.js?v=202612021111";
-import { liquidChrome } from "./chrome.js?v=202612021111";
-import { filmGrain } from "./grain.js?v=202612021111";
-import { drum } from "./drum.js?v=202612021111";
-import { metallicPaint } from "./metallic.js?v=202612021111";
+import { grainient } from "./grainient.js?v=202612021121";
+import { optionWheel } from "./wheel.js?v=202612021121";
+import { reflectiveCard } from "./reflective.js?v=202612021121";
+import { beams } from "./beams.js?v=202612021121";
+import { waves } from "./lines.js?v=202612021121";
+import { liquidChrome } from "./chrome.js?v=202612021121";
+import { filmGrain } from "./grain.js?v=202612021121";
+import { drum } from "./drum.js?v=202612021121";
+import { metallicPaint } from "./metallic.js?v=202612021121";
 
 const root = document.documentElement;
 const still = root.classList.contains("still");
@@ -584,13 +584,26 @@ function useDrum(on, animate = false) {
     cardsEl.classList.remove("is-drum");
   }
   paintCards();
-  if (before) cards.forEach((c) => {
+  if (!before) return;
+  // the flight is cheap: the cards travel as plain chrome faces (no WebGL resizing or rendering on the way),
+  // the beams and the logo hold still; once they land each card renders at its new size and fades back in
+  cardsEl.classList.add("is-swapping");
+  cardFx.forEach((fx) => fx?.hold?.(true));
+  beamsFx?.set({ paused: true }); logoFx?.set({ paused: true });
+  const anims = cards.map((c) => {
     const a = before.get(c), b = centreOf(c);
     const k = [...cardsEl.children].indexOf(c);
-    c.animate([{ translate: `${a.x - b.x}px ${a.y - b.y}px`, scale: String(a.w / Math.max(1, b.w)) }, { translate: "0px 0px", scale: "1" }],
-      { id: "swap", duration: 820, delay: k * 45, easing: "cubic-bezier(.2, .85, .25, 1)", fill: "backwards" });
+    return c.animate([{ translate: `${a.x - b.x}px ${a.y - b.y}px`, scale: String(a.w / Math.max(1, b.w)) }, { translate: "0px 0px", scale: "1" }],
+      { id: "swap", duration: 700, delay: k * 35, easing: "cubic-bezier(.2, .85, .25, 1)", fill: "backwards" });
+  });
+  clearTimeout(swapDone);
+  Promise.all(anims.map((a) => a.finished)).catch(() => {}).then(() => {
+    cardFx.forEach((fx) => fx?.hold?.(false));
+    if (!still) { beamsFx?.set({ paused: false }); logoFx?.set({ paused: false }); }
+    swapDone = setTimeout(() => cardsEl.classList.remove("is-swapping"), 260);   // a few frames to render, then fade in
   });
 }
+let swapDone = 0;
 toggle.addEventListener("click", (e) => {
   const b = e.target.closest("button"); if (!b) return;
   prefer = b.dataset.view;

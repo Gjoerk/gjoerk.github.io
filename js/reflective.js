@@ -603,8 +603,10 @@ export function reflectiveCard(root, {
     if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
     envFresh = true;
   };
+  let held = false;   // hold(true): no resizing or rendering at all (e.g. while the cards fly between layouts)
   const frame = (now) => {
     raf = 0;
+    if (held) return;
     if (resizePending) { resizePending = false; applyResize(); }
     const dt = Math.min(0.05, (now - last) / 1000 || 0); last = now;
     const slow = now < slowUntil, stiffness = slow ? 24 : 120, damping = slow ? 9 : 16;
@@ -631,7 +633,7 @@ export function reflectiveCard(root, {
     }
     if ((moving || fading || deferred || (!src.ready && !src.failed)) && visible && pageVisible) raf = requestAnimationFrame(frame);
   };
-  const wake = () => { if (raf || !visible || !pageVisible) return; last = performance.now(); raf = requestAnimationFrame(frame); };
+  const wake = () => { if (raf || held || !visible || !pageVisible) return; last = performance.now(); raf = requestAnimationFrame(frame); };
   const aim = (nx, ny, on = true) => { x.target = clamp(nx, -1, 1); y.target = clamp(ny, -1, 1); light.target = on ? 1 : 0; slowUntil = 0; wake(); };
   const aimAt = (e) => {
     const r = root.getBoundingClientRect(); if (!r.width || !r.height) return;
@@ -669,5 +671,6 @@ export function reflectiveCard(root, {
     };
     tintRaf = requestAnimationFrame(step);
   };
-  return { ok: !!renderer, wake, tint: tintTo, glint(on) { light.target = on ? 1 : 0; wake(); } };
+  const hold = (on) => { held = on; if (!on) wake(); };
+  return { ok: !!renderer, wake, hold, tint: tintTo, glint(on) { light.target = on ? 1 : 0; wake(); } };
 }
