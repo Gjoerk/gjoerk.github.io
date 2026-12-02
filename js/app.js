@@ -1,11 +1,11 @@
-import { grainient } from "./grainient.js?v=202612020641";
-import { optionWheel } from "./wheel.js?v=202612020641";
-import { reflectiveCard } from "./reflective.js?v=202612020641";
-import { beams } from "./beams.js?v=202612020641";
-import { waves } from "./lines.js?v=202612020641";
-import { liquidChrome } from "./chrome.js?v=202612020641";
-import { filmGrain } from "./grain.js?v=202612020641";
-import { metallicPaint } from "./metallic.js?v=202612020641";
+import { grainient } from "./grainient.js?v=202612020647";
+import { optionWheel } from "./wheel.js?v=202612020647";
+import { reflectiveCard } from "./reflective.js?v=202612020647";
+import { beams } from "./beams.js?v=202612020647";
+import { waves } from "./lines.js?v=202612020647";
+import { liquidChrome } from "./chrome.js?v=202612020647";
+import { filmGrain } from "./grain.js?v=202612020647";
+import { metallicPaint } from "./metallic.js?v=202612020647";
 
 const root = document.documentElement;
 const still = root.classList.contains("still");
@@ -425,12 +425,41 @@ function calm(on) {
   bandFx.makerworld?.set({ speed: on || still ? 0 : 0.2 });
   logoFx?.set({ paused: on });
 }
-function openWheel() { nav.classList.add("is-active"); busy = true; calm(true); holdOpen(); }
+let dotAt = [], closing = null;
+function openWheel() {
+  if (closing) closing.finish();
+  // where each dot sits while the wheel is folded: the options fold back into these
+  dotAt = [...dots.children].map((d) => { const r = d.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; });
+  nav.classList.add("is-active"); busy = true; calm(true); holdOpen();
+}
 function holdOpen() { clearTimeout(fold); fold = setTimeout(closeWheel, phone.matches ? 3200 : 1200); }
 function closeWheel() {
   clearTimeout(fold);
-  if (!nav.classList.contains("is-active")) return;
-  nav.classList.remove("is-active"); busy = false; calm(false); sync(true);
+  if (!nav.classList.contains("is-active") || closing) return;
+  const done = () => { nav.classList.remove("is-active", "closing"); busy = false; calm(false); sync(true); };
+  if (!phone.matches || still || dotAt.length !== IDS.length) return done();
+  // phone: every option glides into its dot and shrinks away while the glow fades, then the dots pop back in
+  nav.classList.add("closing");
+  const wrap = nav.querySelector(".wheel-wrap"), k = new DOMMatrix(getComputedStyle(wrap).transform).a || 1;
+  const items = [...nav.querySelectorAll(".option-wheel__item")];
+  const anims = items.map((el, i) => {
+    const r = el.getBoundingClientRect(), dot = dotAt[i];
+    const dx = (dot.x - r.left) / k, dy = (dot.y - (r.top + r.height / 2)) / k;
+    const near = Math.abs(i - wheel.index);
+    return el.animate([{ translate: "0 0", scale: 1 }, { translate: `${dx}px ${dy}px`, scale: 0.08, opacity: 0 }],
+      { duration: 420, delay: near * 22, easing: "cubic-bezier(.55, 0, .25, 1)", fill: "forwards" });
+  });
+  let ended = false;
+  const finish = () => {
+    if (ended) return; ended = true; closing = null;
+    done();
+    // the dots come back one after another, from the current one outwards
+    [...dots.children].forEach((d, i) => d.animate([{ transform: "scale(0)", opacity: 0 }, { transform: d.classList.contains("on") ? "scale(1.6)" : "scale(1)", opacity: d.classList.contains("on") ? 1 : 0.6 }],
+      { duration: 360, delay: Math.abs(i - wheel.index) * 30, easing: "cubic-bezier(.34, 1.5, .64, 1)", fill: "backwards" }));
+    setTimeout(() => anims.forEach((a) => a.cancel()), 320);   // the wheel is hidden by then
+  };
+  closing = { finish };
+  Promise.all(anims.map((a) => a.finished)).then(finish, finish);
 }
 nav.addEventListener("pointerdown", (e) => {
   if (phone.matches && !nav.classList.contains("is-active")) { e.preventDefault(); openWheel(); return; }
