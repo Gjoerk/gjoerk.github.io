@@ -189,6 +189,7 @@ html.ready .mood-wrap, html.ready .clock { opacity: 1; }
   .scrim > div { opacity: 0; transition: opacity .3s var(--ease); }
   .nav.is-active .scrim > div { opacity: 1; }
   .nav.is-active.closing .scrim > div { opacity: 0; transition-duration: .45s; }
+  .nav.is-active.closing .dots { opacity: 1; transition: none; }
   .scrim__blur { position: absolute; inset: 0; -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px);
     -webkit-mask-image: radial-gradient(ellipse 80vw 62svh at 0% 50%, #000 45%, transparent 100%); mask-image: radial-gradient(ellipse 80vw 62svh at 0% 50%, #000 45%, transparent 100%); }
   .scrim__tint { position: absolute; inset: 0; background: radial-gradient(ellipse 80vw 62svh at 0% 50%, rgba(36, 37, 42, .95) 0%, rgba(36, 37, 42, .9) 48%, rgba(36, 37, 42, .55) 75%, rgba(36, 37, 42, 0) 100%); }

@@ -1,11 +1,11 @@
-import { grainient } from "./grainient.js?v=202612020647";
-import { optionWheel } from "./wheel.js?v=202612020647";
-import { reflectiveCard } from "./reflective.js?v=202612020647";
-import { beams } from "./beams.js?v=202612020647";
-import { waves } from "./lines.js?v=202612020647";
-import { liquidChrome } from "./chrome.js?v=202612020647";
-import { filmGrain } from "./grain.js?v=202612020647";
-import { metallicPaint } from "./metallic.js?v=202612020647";
+import { grainient } from "./grainient.js?v=202612020710";
+import { optionWheel } from "./wheel.js?v=202612020710";
+import { reflectiveCard } from "./reflective.js?v=202612020710";
+import { beams } from "./beams.js?v=202612020710";
+import { waves } from "./lines.js?v=202612020710";
+import { liquidChrome } from "./chrome.js?v=202612020710";
+import { filmGrain } from "./grain.js?v=202612020710";
+import { metallicPaint } from "./metallic.js?v=202612020710";
 
 const root = document.documentElement;
 const still = root.classList.contains("still");
@@ -449,13 +449,13 @@ function closeWheel() {
     return el.animate([{ translate: "0 0", scale: 1 }, { translate: `${dx}px ${dy}px`, scale: 0.08, opacity: 0 }],
       { duration: 420, delay: near * 22, easing: "cubic-bezier(.55, 0, .25, 1)", fill: "forwards" });
   });
+  // each dot pops in as its option lands on it (the dots sit in the same place open or folded)
+  [...dots.children].forEach((d, i) => d.animate([{ transform: "scale(0)", opacity: 0 }, { transform: d.classList.contains("on") ? "scale(1.6)" : "scale(1)", opacity: d.classList.contains("on") ? 1 : 0.6 }],
+    { duration: 300, delay: 140 + Math.abs(i - wheel.index) * 22, easing: "cubic-bezier(.34, 1.5, .64, 1)", fill: "backwards" }));
   let ended = false;
   const finish = () => {
     if (ended) return; ended = true; closing = null;
     done();
-    // the dots come back one after another, from the current one outwards
-    [...dots.children].forEach((d, i) => d.animate([{ transform: "scale(0)", opacity: 0 }, { transform: d.classList.contains("on") ? "scale(1.6)" : "scale(1)", opacity: d.classList.contains("on") ? 1 : 0.6 }],
-      { duration: 360, delay: Math.abs(i - wheel.index) * 30, easing: "cubic-bezier(.34, 1.5, .64, 1)", fill: "backwards" }));
     setTimeout(() => anims.forEach((a) => a.cancel()), 320);   // the wheel is hidden by then
   };
   closing = { finish };
