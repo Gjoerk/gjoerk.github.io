@@ -67,7 +67,7 @@ html.ready .nav { opacity: 1; }
   transform-origin: left center; cursor: pointer; will-change: transform, opacity, filter;
   color: color-mix(in srgb, var(--ow-active-color) calc(var(--ow-p, 0) * 100%), var(--ow-text-color)); transition: font-weight .2s; }
 .option-wheel__item--selected { font-weight: 500; }
-.dots { display: none; }
+.dots, .scrim { display: none; }
 
 /* ---------------- hero ---------------- */
 .hero { position: relative; height: 100svh; display: grid; place-items: center; overflow: hidden; background: var(--g0); }
@@ -182,8 +182,16 @@ html.ready .mood-wrap, html.ready .clock { opacity: 1; }
   .option-wheel__item { will-change: transform, opacity; }
   /* open: the wheel gets the whole screen height, over everything, on a full-screen graphite scrim */
   .nav.is-active { z-index: 95; top: 0; height: 100svh; width: 100vw; transform: none; }
-  .nav::before { content: ""; position: fixed; inset: 0; background: linear-gradient(90deg, #141517, #141517 72%, rgba(20, 21, 23, .9)); opacity: 0; pointer-events: none; transition: opacity .25s var(--ease); }
-  .nav.is-active::before { opacity: 1; }
+  /* open: a dark-grey, blurred glow around the wheel that fades into the page in a soft circle;
+     the rest of the site stays visible around it (real elements: a blur layer, then a tint) */
+  /* the fade sits on the two layers themselves: an ancestor with opacity would cut the blur off from the page */
+  .scrim { display: block; position: fixed; inset: 0; z-index: 0; pointer-events: none; }
+  .scrim > div { opacity: 0; transition: opacity .3s var(--ease); }
+  .nav.is-active .scrim > div { opacity: 1; }
+  .scrim__blur { position: absolute; inset: 0; -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px);
+    -webkit-mask-image: radial-gradient(ellipse 80vw 62svh at 0% 50%, #000 45%, transparent 100%); mask-image: radial-gradient(ellipse 80vw 62svh at 0% 50%, #000 45%, transparent 100%); }
+  .scrim__tint { position: absolute; inset: 0; background: radial-gradient(ellipse 80vw 62svh at 0% 50%, rgba(36, 37, 42, .95) 0%, rgba(36, 37, 42, .9) 48%, rgba(36, 37, 42, .55) 75%, rgba(36, 37, 42, 0) 100%); }
+  .nav .wheel-wrap { z-index: 1; }
   .nav.is-active .wheel-wrap { opacity: 1; pointer-events: auto; transform: scale(1.25); }
   .nav.is-active .dots { opacity: 0; }
   .nav:hover .wheel-wrap { transform: none; }
