@@ -1,12 +1,12 @@
-import { grainient } from "./grainient.js?v=202612021002";
-import { optionWheel } from "./wheel.js?v=202612021002";
-import { reflectiveCard } from "./reflective.js?v=202612021002";
-import { beams } from "./beams.js?v=202612021002";
-import { waves } from "./lines.js?v=202612021002";
-import { liquidChrome } from "./chrome.js?v=202612021002";
-import { filmGrain } from "./grain.js?v=202612021002";
-import { drum } from "./drum.js?v=202612021002";
-import { metallicPaint } from "./metallic.js?v=202612021002";
+import { grainient } from "./grainient.js?v=202612021008";
+import { optionWheel } from "./wheel.js?v=202612021008";
+import { reflectiveCard } from "./reflective.js?v=202612021008";
+import { beams } from "./beams.js?v=202612021008";
+import { waves } from "./lines.js?v=202612021008";
+import { liquidChrome } from "./chrome.js?v=202612021008";
+import { filmGrain } from "./grain.js?v=202612021008";
+import { drum } from "./drum.js?v=202612021008";
+import { metallicPaint } from "./metallic.js?v=202612021008";
 
 const root = document.documentElement;
 const still = root.classList.contains("still");
@@ -35,7 +35,7 @@ const OUT = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7M8.5
 const main = document.querySelector("main");
 const wall = document.createElement("section");
 wall.className = "wall"; wall.id = "projects"; wall.setAttribute("aria-label", "Projects");
-wall.innerHTML = `<div class="rays" id="beams" aria-hidden="true"></div><div class="view-toggle" role="group" aria-label="Card layout"><button type="button" data-view="grid">grid</button><button type="button" data-view="drum">carousel</button></div><div class="cards" id="cards" tabindex="-1"></div>`;
+wall.innerHTML = `<div class="rays" id="beams" aria-hidden="true"></div><div class="view-toggle" role="group" aria-label="Card layout"><button type="button" data-view="grid" aria-label="Grid" title="Grid"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="2.5" y="2.5" width="6.5" height="6.5" rx="1.6"/><rect x="11" y="2.5" width="6.5" height="6.5" rx="1.6"/><rect x="2.5" y="11" width="6.5" height="6.5" rx="1.6"/><rect x="11" y="11" width="6.5" height="6.5" rx="1.6"/></svg></button><button type="button" data-view="drum" aria-label="Carousel" title="Carousel"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="6.5" y="3" width="7" height="14" rx="1.6"/><path d="M4 5.2 1.8 6v8l2.2.8M16 5.2l2.2.8v8l-2.2.8"/></svg></button></div><div class="cards" id="cards" tabindex="-1"></div>`;
 main.append(wall);
 const cardsEl = wall.querySelector("#cards");
 PROJECTS.forEach((p) => {
@@ -540,20 +540,35 @@ const toggle = wall.querySelector(".view-toggle");
 let prefer = "grid";
 try { prefer = localStorage.getItem("cards-view") || "grid"; } catch {}
 const wantsDrum = () => phone.matches || prefer === "drum";
-function useDrum(on) {
+// switching layouts: every card flies from where it was to where it goes (grid ⇄ drum)
+// (w is the card's own width, not its on-screen width, which the drum's angles squeeze)
+const centreOf = (c) => { const r = c.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2, w: c.offsetWidth }; };
+function useDrum(on, animate = false) {
   toggle.querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", String((b.dataset.view === "drum") === on)));
   if (!!drumFx === on) return;
   highlight(null);
+  const before = animate && !still ? new Map(cards.map((c) => [c, centreOf(c)])) : null;
+  cards.forEach((c) => c.getAnimations().forEach((a) => a.id === "swap" && a.cancel()));
   if (on) {
     cardsEl.classList.add("is-drum");
     drumFx = drum(cardsEl, {
       cards: () => [...cardsEl.children],
-      width: () => (phone.matches ? Math.min(innerWidth * 0.74, 340) : Math.min(300, innerHeight * 0.5 * 0.66)),
-      aspect: 0.66, gap: phone.matches ? 14 : 34, tilt: phone.matches ? -9 : -7, perspective: phone.matches ? 1000 : 1700, momentum: 0.6, depthFade: 0.72, sensitivity: phone.matches ? 1.5 : 1,
+      // phones: most of the width; desktop: the card is about 62% of the screen's height (bigger on big screens)
+      width: () => (phone.matches ? Math.min(innerWidth * 0.74, 340) : Math.min(600, innerHeight * 0.62 * 0.66, innerWidth * 0.28)),
+      aspect: 0.66, gap: phone.matches ? 14 : Math.round(Math.min(600, innerHeight * 0.41) * 0.1), tilt: phone.matches ? -9 : -7,
+      perspective: phone.matches ? 1000 : Math.round(innerHeight * 1.9), momentum: 0.6, depthFade: 0.72, sensitivity: phone.matches ? 1.5 : 1,
+      // desktop: scrolling over the carousel turns it, once the section is on screen (otherwise the page scrolls)
+      wheelTurn: !touch,
+      wheelGate: () => {
+        const top = wall.getBoundingClientRect().top;
+        if (Math.abs(top) > innerHeight * 0.12) return false;
+        if (Math.abs(top) > 2) wall.scrollIntoView({ behavior: still ? "auto" : "smooth", block: "start" });
+        return true;
+      },
       // while it turns only the wheel follows; the colour moves to the new front card once the drum rests,
-      // and on a phone the light beams behind hold still so the drum gets every frame
+      // and the light beams and the logo hold still so the drum gets every frame
       onChange: (i, card) => { here = front = card.dataset.id; sync(); },
-      onMotion: (on) => { if (!on) paintCards(); if (touch && !still) { beamsFx?.set({ paused: on }); logoFx?.set({ paused: on }); } },
+      onMotion: (moving) => { if (!moving) paintCards(); if (!still) { beamsFx?.set({ paused: moving }); logoFx?.set({ paused: moving }); } },
     });
     const at = [...cardsEl.children].findIndex((c) => c.dataset.id === here);
     if (at > 0) drumFx.focus(at, true);
@@ -562,12 +577,18 @@ function useDrum(on) {
     cardsEl.classList.remove("is-drum");
   }
   paintCards();
+  if (before) cards.forEach((c) => {
+    const a = before.get(c), b = centreOf(c);
+    const k = [...cardsEl.children].indexOf(c);
+    c.animate([{ translate: `${a.x - b.x}px ${a.y - b.y}px`, scale: String(a.w / Math.max(1, b.w)) }, { translate: "0px 0px", scale: "1" }],
+      { id: "swap", duration: 820, delay: k * 45, easing: "cubic-bezier(.2, .85, .25, 1)", fill: "backwards" });
+  });
 }
 toggle.addEventListener("click", (e) => {
   const b = e.target.closest("button"); if (!b) return;
   prefer = b.dataset.view;
   try { localStorage.setItem("cards-view", prefer); } catch {}
-  useDrum(wantsDrum());
+  useDrum(wantsDrum(), true);
 });
 phone.addEventListener("change", () => useDrum(wantsDrum()));
 useDrum(wantsDrum());

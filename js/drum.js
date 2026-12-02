@@ -26,6 +26,8 @@ export function drum(root, {
   sensitivity = 1,        // degrees turned per pixel dragged, relative to rolling the drum's surface           // the far side of the ring shows too, turned to face you
   onChange,
   onMotion,               // (true) when the drum starts turning, (false) once it rests
+  wheelTurn = false,      // the mouse wheel / trackpad turns the drum
+  wheelGate,              // () => boolean: may the wheel turn it right now (else the page scrolls)
 } = {}) {
   const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
   const state = { angle: 0, velocity: 0, target: null, drag: false, press: null, raf: 0, last: 0, active: -1, suppressClick: false };
@@ -157,6 +159,26 @@ export function drum(root, {
     e.preventDefault();
     focus((state.active + (e.key === "ArrowRight" ? 1 : -1) + list.length) % list.length);
   };
+  // mouse wheel: one notch turns one card (springing there); a trackpad turns it smoothly and it settles on a card
+  let wheelT = 0;
+  const onWheel = (e) => {
+    if (!wheelTurn || (wheelGate && !wheelGate())) return;
+    const d = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
+    if (!d) return;
+    e.preventDefault();
+    const px = e.deltaMode === 1 ? d * 33 : e.deltaMode === 2 ? d * 400 : d;
+    clearTimeout(wheelT);
+    if (Math.abs(px) >= 40) {
+      const from = state.target ?? Math.round(state.angle / step) * step;
+      state.target = from - Math.sign(px) * step;
+    } else {
+      state.target = null; state.velocity = 0;
+      state.angle -= (px / 110) * step;
+      wheelT = setTimeout(() => { state.target = Math.round(state.angle / step) * step; wake(); }, 140);
+    }
+    wake();
+  };
+  root.addEventListener("wheel", onWheel, { passive: false });
   root.addEventListener("pointerdown", down);
   root.addEventListener("pointermove", move);
   root.addEventListener("pointerup", up);
@@ -172,6 +194,7 @@ export function drum(root, {
     get index() { return state.active; },
     destroy() {
       cancelAnimationFrame(state.raf); sizes.disconnect();
+      root.removeEventListener("wheel", onWheel); clearTimeout(wheelT);
       root.removeEventListener("pointerdown", down); root.removeEventListener("pointermove", move);
       root.removeEventListener("pointerup", up); root.removeEventListener("pointercancel", up);
       root.removeEventListener("click", click, true); root.removeEventListener("keydown", key);
