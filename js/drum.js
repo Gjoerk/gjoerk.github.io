@@ -1,0 +1,166 @@
+// A 3D drum carousel for the project cards, after React Bits "CircularCarousel" (reactbits.dev,
+// MIT + Commons Clause, © David Haz), "cylinder" preset: the same geometry, tilt, drag with
+// momentum, spring snap and depth fade, rebuilt in plain DOM around existing card elements
+// (flat faces, since the cards are live WebGL and can't be cut into tiles).
+//
+// drum(root, { cards: () => [...elements], width, aspect, gap, tilt, perspective, momentum, depthFade, onChange })
+// → { focus(index), index, layout(), destroy() }
+
+const SPRING = 118;                     // as in CircularCarousel
+const SETTLE_SPEED = 9;
+const DRAG_THRESHOLD = 5;
+const TO_RAD = Math.PI / 180;
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+const wrap = (d) => ((((d + 180) % 360) + 360) % 360) - 180;
+
+export function drum(root, {
+  cards,
+  width = 260,
+  aspect = 0.66,
+  gap = 26,
+  tilt = -5,
+  perspective = 1400,
+  momentum = 0.6,
+  depthFade = 0.7,
+  onChange,
+} = {}) {
+  const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const state = { angle: 0, velocity: 0, target: null, drag: false, press: null, raf: 0, last: 0, active: -1, suppressClick: false };
+  let list = [], step = 60, R = 200, w = width, h = width / aspect;
+
+  function layout() {
+    list = cards();
+    const n = Math.max(list.length, 3);
+    w = typeof width === "function" ? width() : width;
+    h = w / aspect;
+    step = 360 / list.length;
+    // flat faces: the ring's radius is the chord that fits the cards side by side
+    R = Math.max((w + gap) / (2 * Math.sin(Math.PI / n)), w * 0.6);
+    root.style.setProperty("--drum-w", w + "px");
+    root.style.setProperty("--drum-h", h + "px");
+    root.style.perspective = perspective + "px";
+    render();
+  }
+
+  function render() {
+    list.forEach((card, i) => {
+      const base = i * step, a = base + state.angle;
+      card.style.transform = `translateZ(${-R}px) rotateX(${tilt}deg) rotateY(${a}deg) translateZ(${R}px)`;
+      const facing = Math.cos(wrap(a) * TO_RAD);
+      card.style.setProperty("--drum-shade", (depthFade * Math.pow((1 - facing) / 2, 1.25)).toFixed(3));
+      card.style.zIndex = String(Math.round(facing * 100) + 100);
+      // turned away: hidden (the card's own 3D layers ignore backface-visibility)
+      card.style.visibility = facing < -0.05 ? "hidden" : "";
+      card.classList.toggle("is-front", Math.abs(wrap(a)) < step / 2);
+    });
+    const index = ((Math.round(-state.angle / step) % list.length) + list.length) % list.length || 0;
+    if (index !== state.active) { state.active = index; onChange?.(index, list[index]); }
+  }
+
+  // physics, as in CircularCarousel: a critically damped spring to the snap target, momentum coasting otherwise
+  function frame(now) {
+    state.raf = 0;
+    const dt = Math.min(0.05, (now - state.last) / 1000 || 1 / 60); state.last = now;
+    let busy = false;
+    if (!state.drag) {
+      if (state.target !== null) {
+        const damping = 2 * Math.sqrt(SPRING), steps = Math.ceil(dt / (1 / 240)), hh = dt / steps;
+        for (let k = 0; k < steps; k++) {
+          const accel = SPRING * (state.target - state.angle) - damping * state.velocity;
+          state.velocity += accel * hh; state.angle += state.velocity * hh;
+        }
+        if (Math.abs(state.target - state.angle) < 0.004 && Math.abs(state.velocity) < 0.03) { state.angle = state.target; state.velocity = 0; state.target = null; }
+        busy = state.target !== null;
+      } else if (Math.abs(state.velocity) > 0.01) {
+        const tau = 0.18 + momentum * 1.5;
+        state.velocity += (0 - state.velocity) * (1 - Math.exp(-dt / tau));
+        state.angle += state.velocity * dt;
+        if (Math.abs(state.velocity) < SETTLE_SPEED) state.target = Math.round(state.angle / step) * step;
+        busy = true;
+      }
+    }
+    render();
+    if (busy) wake();
+  }
+  const wake = () => { if (!state.raf) { state.last = performance.now(); state.raf = requestAnimationFrame(frame); } };
+
+  function focus(i, instant) {
+    // the shortest way round to card i
+    const goal = -i * step, now = state.angle;
+    const target = now + wrap(goal - now);
+    if (instant || reduce) { state.angle = target; state.velocity = 0; state.target = null; render(); return; }
+    state.target = target; wake();
+  }
+
+  // dragging: the ring follows the pointer; a flick carries on and settles on a card
+  const down = (e) => {
+    if (e.button > 0) return;
+    state.press = { id: e.pointerId, x: e.clientX, y: e.clientY, angle: state.angle, moved: false, samples: [{ t: performance.now(), a: state.angle }] };
+  };
+  const move = (e) => {
+    const p = state.press;
+    if (!p || p.id !== e.pointerId) return;
+    const dx = e.clientX - p.x, dy = e.clientY - p.y;
+    if (!p.moved) {
+      if (Math.abs(dx) < DRAG_THRESHOLD) return;
+      if (Math.abs(dy) > Math.abs(dx) * 1.2 && e.pointerType !== "mouse") { state.press = null; return; }   // that's a page scroll
+      p.moved = true; p.origin = dx; state.drag = true; state.target = null; state.velocity = 0;
+      root.classList.add("is-dragging");
+      try { root.setPointerCapture(e.pointerId); } catch {}
+    }
+    state.angle = p.angle + (dx - p.origin) * (180 / (Math.PI * R));
+    const now = performance.now();
+    p.samples.push({ t: now, a: state.angle });
+    while (p.samples.length > 2 && now - p.samples[0].t > 110) p.samples.shift();
+    render();
+  };
+  const up = (e) => {
+    const p = state.press;
+    if (!p || p.id !== e.pointerId) return;
+    state.press = null;
+    if (!p.moved) return;
+    state.drag = false; root.classList.remove("is-dragging");
+    state.suppressClick = true; setTimeout(() => { state.suppressClick = false; }, 0);
+    const first = p.samples[0], last = p.samples[p.samples.length - 1], span = (last.t - first.t) / 1000;
+    const v = span > 0.008 ? clamp((last.a - first.a) / span, -1400, 1400) : 0;
+    state.velocity = v;
+    const tau = 0.18 + momentum * 1.5;
+    state.target = Math.round((state.angle + v * tau * 0.55) / step) * step;
+    wake();
+  };
+  // a click on a side card turns it to the front; only the front card follows its link
+  const click = (e) => {
+    if (state.suppressClick) { e.preventDefault(); e.stopPropagation(); return; }
+    const card = e.target.closest(".card");
+    if (!card) return;
+    const i = list.indexOf(card);
+    if (i !== state.active) { e.preventDefault(); e.stopPropagation(); focus(i); }
+  };
+  const key = (e) => {
+    if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+    e.preventDefault();
+    focus((state.active + (e.key === "ArrowRight" ? 1 : -1) + list.length) % list.length);
+  };
+  root.addEventListener("pointerdown", down);
+  root.addEventListener("pointermove", move);
+  root.addEventListener("pointerup", up);
+  root.addEventListener("pointercancel", up);
+  root.addEventListener("click", click, true);
+  root.addEventListener("keydown", key);
+  const sizes = new ResizeObserver(() => layout());
+  sizes.observe(root);
+  layout();
+
+  return {
+    focus, layout,
+    get index() { return state.active; },
+    destroy() {
+      cancelAnimationFrame(state.raf); sizes.disconnect();
+      root.removeEventListener("pointerdown", down); root.removeEventListener("pointermove", move);
+      root.removeEventListener("pointerup", up); root.removeEventListener("pointercancel", up);
+      root.removeEventListener("click", click, true); root.removeEventListener("keydown", key);
+      root.style.perspective = ""; root.classList.remove("is-dragging");
+      list.forEach((c) => { c.style.transform = ""; c.style.zIndex = ""; c.style.visibility = ""; c.style.removeProperty("--drum-shade"); c.classList.remove("is-front"); });
+    },
+  };
+}

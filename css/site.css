@@ -161,9 +161,26 @@ html.ready .mood-wrap, html.ready .clock { opacity: 1; }
 .band:focus-visible { outline-offset: -6px; }
 .band--makerworld .band__line { text-shadow: 0 0 14px rgba(20, 21, 23, .9), 0 0 4px rgba(20, 21, 23, .8), 0 1px 30px rgba(20, 21, 23, .7); }
 
+/* ---------------- the cards as a 3D carousel (phones always, desktop via the toggle) ---------------- */
+.cards.is-drum { display: block; position: relative; width: 100%; height: min(80svh, calc(var(--drum-h, 400px) + 160px)); padding: 0; margin: 0; overflow: visible;
+  touch-action: pan-y; cursor: grab; outline: none; -webkit-user-select: none; user-select: none; }
+.cards.is-drum.is-dragging { cursor: grabbing; }
+.cards.is-drum .card { position: absolute; left: 50%; top: 50%; flex: none; width: var(--drum-w); height: var(--drum-h); aspect-ratio: auto;
+  margin: calc(var(--drum-h) / -2) 0 0 calc(var(--drum-w) / -2); transition: opacity .4s var(--ease), filter .4s var(--ease);
+  -webkit-backface-visibility: hidden; backface-visibility: hidden; touch-action: pan-y; cursor: inherit; scroll-snap-align: none; }
+.cards.is-drum .card::after { content: ""; position: absolute; inset: 0; z-index: 5; border-radius: 22px; background: #141517; opacity: var(--drum-shade, 0); pointer-events: none; }
+.cards.is-drum .card.lit, .cards.is-drum .card:hover { transform: none; }
+.cards.is-drum .card .reflective-card__name { font-size: clamp(22px, 2vw, 28px); }
+/* desktop: grid / carousel switch, top right of the section */
+.view-toggle { position: absolute; z-index: 2; top: var(--edge); right: var(--edge); display: flex; padding: 3px; border-radius: 999px; background: rgba(255, 255, 255, .04); box-shadow: inset 0 0 0 1px var(--hair); }
+.view-toggle button { min-height: 30px; padding: 0 14px; border: 0; border-radius: 999px; background: transparent; color: var(--ink-3); font-size: 13px; cursor: pointer; transition: color .2s, background-color .3s var(--ease), box-shadow .3s var(--ease); }
+.view-toggle button:hover { color: var(--ink); }
+.view-toggle button[aria-pressed="true"] { color: var(--ink); background: color-mix(in srgb, var(--mood) 20%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--mood) 55%, transparent); }
+
 /* ---------------- phone ---------------- */
 @media (max-width: 760px) {
   :root { --nav-w: 22px; --edge: 18px; --mood-lift: 6px; }
+  .view-toggle { display: none; }
   .wall { padding: 64px 0 24px 30px; }
   /* every card, the first and last too, can sit in the middle */
   .cards { display: flex; gap: 14px; width: 100%; overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x mandatory; padding: 24px calc((100% - 72vw) / 2); scrollbar-width: none; -webkit-overflow-scrolling: touch; }

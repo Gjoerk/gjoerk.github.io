@@ -1,11 +1,12 @@
-import { grainient } from "./grainient.js?v=202612020710";
-import { optionWheel } from "./wheel.js?v=202612020710";
-import { reflectiveCard } from "./reflective.js?v=202612020710";
-import { beams } from "./beams.js?v=202612020710";
-import { waves } from "./lines.js?v=202612020710";
-import { liquidChrome } from "./chrome.js?v=202612020710";
-import { filmGrain } from "./grain.js?v=202612020710";
-import { metallicPaint } from "./metallic.js?v=202612020710";
+import { grainient } from "./grainient.js?v=202612020907";
+import { optionWheel } from "./wheel.js?v=202612020907";
+import { reflectiveCard } from "./reflective.js?v=202612020907";
+import { beams } from "./beams.js?v=202612020907";
+import { waves } from "./lines.js?v=202612020907";
+import { liquidChrome } from "./chrome.js?v=202612020907";
+import { filmGrain } from "./grain.js?v=202612020907";
+import { drum } from "./drum.js?v=202612020907";
+import { metallicPaint } from "./metallic.js?v=202612020907";
 
 const root = document.documentElement;
 const still = root.classList.contains("still");
@@ -34,7 +35,7 @@ const OUT = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7M8.5
 const main = document.querySelector("main");
 const wall = document.createElement("section");
 wall.className = "wall"; wall.id = "projects"; wall.setAttribute("aria-label", "Projects");
-wall.innerHTML = `<div class="rays" id="beams" aria-hidden="true"></div><div class="cards" id="cards"></div>`;
+wall.innerHTML = `<div class="rays" id="beams" aria-hidden="true"></div><div class="view-toggle" role="group" aria-label="Card layout"><button type="button" data-view="grid">grid</button><button type="button" data-view="drum">carousel</button></div><div class="cards" id="cards" tabindex="-1"></div>`;
 main.append(wall);
 const cardsEl = wall.querySelector("#cards");
 PROJECTS.forEach((p) => {
@@ -55,13 +56,14 @@ PROJECTS.forEach((p) => {
 });
 const cards = [...cardsEl.children];
 // the cards start (and play their arrival) when the section comes into view
-let cardFx = [], beamsFx = null;
+let cardFx = [], beamsFx = null, drumFx = null, front = null;
 // bright chrome; a card takes the day's colour while it's under the mouse or picked (phone: the one in the middle)
 const CHROME = "#eef0f4";
 let hovered = null;
 function paintCards() {
   if (!cardFx.length) return;
-  const on = phone.matches ? [here || cardsEl.firstElementChild.dataset.id] : [hovered, lit];
+  // carousel: the card at the front is always coloured (and the one under the mouse); grid: hovered or picked
+  const on = drumFx ? [front || cardsEl.firstElementChild.dataset.id, hovered] : [hovered, lit];
   PROJECTS.forEach((p, k) => {
     const want = on.includes(p.id) ? A[mood] : CHROME, card = cards[k];
     if (card.dataset.tint === want) return;
@@ -101,7 +103,7 @@ function moveCard(card, to) {
 cardsEl.addEventListener("dragstart", (e) => e.preventDefault());
 cardsEl.addEventListener("pointerdown", (e) => {
   const card = e.target.closest(".card");
-  if (!card || e.pointerType === "touch" || e.button !== 0 || phone.matches) return;
+  if (!card || e.pointerType === "touch" || e.button !== 0 || phone.matches || drumFx) return;
   const sx = e.clientX, sy = e.clientY, home = centre(card);
   const slots = [...cardsEl.children].map(centre);
   let moving = false, ev0 = e;
@@ -409,9 +411,10 @@ function goTo(i, fromWheel) {
   const band = bands.find((b) => b.id === id);
   if (band) { highlight(null); band.scrollIntoView({ behavior, block: "start" }); return; }
   wall.scrollIntoView({ behavior, block: "start" });
-  highlight(id);
   const card = document.getElementById("card-" + id);
-  if (phone.matches) cardsEl.scrollTo({ left: card.offsetLeft - (cardsEl.clientWidth - card.offsetWidth) / 2, behavior });
+  // carousel: turn the drum to the card; grid: light it up
+  if (drumFx) { here = front = id; drumFx.focus([...cardsEl.children].indexOf(card)); paintCards(); return; }
+  highlight(id);
 }
 
 // phone: a tap on the dots opens the wheel; it stays open while it's being touched,
@@ -529,4 +532,39 @@ function sync(force) {
   if (i !== wheel.index || force) show(i);
 }
 addEventListener("scroll", perFrame(() => sync()), { passive: true });
+
+// ---------------- the cards as a grid or a 3D carousel ----------------
+// phones always get the carousel; on desktop a toggle in the top right of the section switches (and is remembered)
+const toggle = wall.querySelector(".view-toggle");
+let prefer = "grid";
+try { prefer = localStorage.getItem("cards-view") || "grid"; } catch {}
+const wantsDrum = () => phone.matches || prefer === "drum";
+function useDrum(on) {
+  toggle.querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", String((b.dataset.view === "drum") === on)));
+  if (!!drumFx === on) return;
+  highlight(null);
+  if (on) {
+    cardsEl.classList.add("is-drum");
+    drumFx = drum(cardsEl, {
+      cards: () => [...cardsEl.children],
+      width: () => (phone.matches ? Math.min(innerWidth * 0.62, 300) : Math.min(300, innerHeight * 0.5 * 0.66)),
+      aspect: 0.66, gap: phone.matches ? 16 : 34, tilt: -5, perspective: phone.matches ? 1100 : 1700, momentum: 0.6, depthFade: 1,
+      onChange: (i, card) => { here = front = card.dataset.id; paintCards(); sync(); },
+    });
+    const at = [...cardsEl.children].findIndex((c) => c.dataset.id === here);
+    if (at > 0) drumFx.focus(at, true);
+  } else {
+    drumFx.destroy(); drumFx = null;
+    cardsEl.classList.remove("is-drum");
+  }
+  paintCards();
+}
+toggle.addEventListener("click", (e) => {
+  const b = e.target.closest("button"); if (!b) return;
+  prefer = b.dataset.view;
+  try { localStorage.setItem("cards-view", prefer); } catch {}
+  useDrum(wantsDrum());
+});
+phone.addEventListener("change", () => useDrum(wantsDrum()));
+useDrum(wantsDrum());
 mark(0);
