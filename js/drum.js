@@ -22,6 +22,8 @@ export function drum(root, {
   perspective = 1400,
   momentum = 0.6,
   depthFade = 0.7,
+  backs = true,
+  sensitivity = 1,        // degrees turned per pixel dragged, relative to rolling the drum's surface           // the far side of the ring shows too, turned to face you
   onChange,
 } = {}) {
   const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -45,12 +47,12 @@ export function drum(root, {
   function render() {
     list.forEach((card, i) => {
       const base = i * step, a = base + state.angle;
-      card.style.transform = `translateZ(${-R}px) rotateX(${tilt}deg) rotateY(${a}deg) translateZ(${R}px)`;
-      const facing = Math.cos(wrap(a) * TO_RAD);
+      const facing = Math.cos(wrap(a) * TO_RAD), away = facing < -0.05;
+      // a card on the far side turns round on the spot, so you see its face (not a mirror image) behind the others
+      card.style.transform = `translateZ(${-R}px) rotateX(${tilt}deg) rotateY(${a}deg) translateZ(${R}px)${away && backs ? " rotateY(180deg)" : ""}`;
       card.style.setProperty("--drum-shade", (depthFade * Math.pow((1 - facing) / 2, 1.25)).toFixed(3));
       card.style.zIndex = String(Math.round(facing * 100) + 100);
-      // turned away: hidden (the card's own 3D layers ignore backface-visibility)
-      card.style.visibility = facing < -0.05 ? "hidden" : "";
+      card.style.visibility = away && !backs ? "hidden" : "";
       card.classList.toggle("is-front", Math.abs(wrap(a)) < step / 2);
     });
     const index = ((Math.round(-state.angle / step) % list.length) + list.length) % list.length || 0;
@@ -108,7 +110,7 @@ export function drum(root, {
       root.classList.add("is-dragging");
       try { root.setPointerCapture(e.pointerId); } catch {}
     }
-    state.angle = p.angle + (dx - p.origin) * (180 / (Math.PI * R));
+    state.angle = p.angle + (dx - p.origin) * (180 / (Math.PI * R)) * sensitivity;
     const now = performance.now();
     p.samples.push({ t: now, a: state.angle });
     while (p.samples.length > 2 && now - p.samples[0].t > 110) p.samples.shift();

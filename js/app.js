@@ -1,12 +1,12 @@
-import { grainient } from "./grainient.js?v=202612020907";
-import { optionWheel } from "./wheel.js?v=202612020907";
-import { reflectiveCard } from "./reflective.js?v=202612020907";
-import { beams } from "./beams.js?v=202612020907";
-import { waves } from "./lines.js?v=202612020907";
-import { liquidChrome } from "./chrome.js?v=202612020907";
-import { filmGrain } from "./grain.js?v=202612020907";
-import { drum } from "./drum.js?v=202612020907";
-import { metallicPaint } from "./metallic.js?v=202612020907";
+import { grainient } from "./grainient.js?v=202612020916";
+import { optionWheel } from "./wheel.js?v=202612020916";
+import { reflectiveCard } from "./reflective.js?v=202612020916";
+import { beams } from "./beams.js?v=202612020916";
+import { waves } from "./lines.js?v=202612020916";
+import { liquidChrome } from "./chrome.js?v=202612020916";
+import { filmGrain } from "./grain.js?v=202612020916";
+import { drum } from "./drum.js?v=202612020916";
+import { metallicPaint } from "./metallic.js?v=202612020916";
 
 const root = document.documentElement;
 const still = root.classList.contains("still");
@@ -547,8 +547,8 @@ function useDrum(on) {
     cardsEl.classList.add("is-drum");
     drumFx = drum(cardsEl, {
       cards: () => [...cardsEl.children],
-      width: () => (phone.matches ? Math.min(innerWidth * 0.62, 300) : Math.min(300, innerHeight * 0.5 * 0.66)),
-      aspect: 0.66, gap: phone.matches ? 16 : 34, tilt: -5, perspective: phone.matches ? 1100 : 1700, momentum: 0.6, depthFade: 1,
+      width: () => (phone.matches ? Math.min(innerWidth * 0.74, 340) : Math.min(300, innerHeight * 0.5 * 0.66)),
+      aspect: 0.66, gap: phone.matches ? 14 : 34, tilt: phone.matches ? -9 : -7, perspective: phone.matches ? 1000 : 1700, momentum: 0.6, depthFade: 0.72, sensitivity: phone.matches ? 1.5 : 1,
       onChange: (i, card) => { here = front = card.dataset.id; paintCards(); sync(); },
     });
     const at = [...cardsEl.children].findIndex((c) => c.dataset.id === here);
