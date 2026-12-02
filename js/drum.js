@@ -57,7 +57,7 @@ export function drum(root, {
       const base = i * step, a = base + state.angle;
       const facing = Math.cos(wrap(a) * TO_RAD), away = facing < -0.05;
       let m = memo.get(card);
-      if (!m) memo.set(card, (m = { shade: shadeOf(card), z: "", vis: "", front: null, op: "" }));
+      if (!m) memo.set(card, (m = { shade: shadeOf(card), z: "", vis: "", front: null, op: "", far: null }));
       // a card on the far side turns round on the spot, so you see its face (not a mirror image) behind the others
       // lift: the tilt drops the front card by R·sin(tilt); raise the drum by that so its front sits in the middle
       card.style.transform = `translateY(${lift.toFixed(1)}px) translateZ(${-R}px) rotateX(${tilt}deg) rotateY(${a.toFixed(2)}deg) translateZ(${R.toFixed(1)}px)${away && backs ? " rotateY(180deg)" : ""}`;
@@ -67,6 +67,7 @@ export function drum(root, {
       if (z !== m.z) { m.z = z; card.style.zIndex = z; }
       const vis = away && !backs ? "hidden" : "";
       if (vis !== m.vis) { m.vis = vis; card.style.visibility = vis; }
+      if (away !== m.far) { m.far = away; card.classList.toggle("is-far", away); }   // far side: no live WebGL, a plain chrome face
       const front = Math.abs(wrap(a)) < step / 2;
       if (front !== m.front) { m.front = front; card.classList.toggle("is-front", front); }
     });
@@ -201,7 +202,7 @@ export function drum(root, {
       root.removeEventListener("pointerup", up); root.removeEventListener("pointercancel", up);
       root.removeEventListener("click", click, true); root.removeEventListener("keydown", key);
       root.style.perspective = ""; root.classList.remove("is-dragging");
-      list.forEach((c) => { c.querySelector(":scope > .drum__shade")?.remove(); c.style.transform = ""; c.style.zIndex = ""; c.style.visibility = ""; c.style.removeProperty("--drum-shade"); c.classList.remove("is-front"); });
+      list.forEach((c) => { c.querySelector(":scope > .drum__shade")?.remove(); c.style.transform = ""; c.style.zIndex = ""; c.style.visibility = ""; c.style.removeProperty("--drum-shade"); c.classList.remove("is-front", "is-far"); });
     },
   };
 }

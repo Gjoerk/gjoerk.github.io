@@ -299,6 +299,8 @@ const toPx = value => {
   return value;
 };
 
+const envStamp = { frame: -1 };   // shared by all cards: which frame last worked out a reflection
+
 const parseColor = value => {
   const text = String(value || '').trim();
   const hex = /^#?([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(text);
@@ -596,7 +598,7 @@ export function reflectiveCard(root, {
     return src.mix !== before;
   };
   const applyResize = () => {
-    size.width = body.offsetWidth; size.height = body.offsetHeight; size.scale = Math.min(window.devicePixelRatio || 1, matchMedia('(pointer: coarse)').matches ? 1.25 : 2, 1500 / Math.max(1, size.width, size.height));   // phones and big cards: lighter, still crisp
+    size.width = body.offsetWidth; size.height = body.offsetHeight; size.scale = Math.min(window.devicePixelRatio || 1, matchMedia('(pointer: coarse)').matches ? 1.25 : 2, 1100 / Math.max(1, size.width, size.height));   // phones and big cards: lighter, still crisp
     const w = Math.max(1, Math.round(size.width * size.scale)), h = Math.max(1, Math.round(size.height * size.scale));
     if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
     envFresh = true;
@@ -613,18 +615,21 @@ export function reflectiveCard(root, {
     const moving = Math.abs(x.target - x.p) > 0.0005 || Math.abs(y.target - y.p) > 0.0005 || Math.abs(x.v) > 0.0005 || Math.abs(y.v) > 0.0005 || Math.abs(light.target - light.p) > 0.002 || presence < 1;
     if (!moving) { x.p = x.target; y.p = y.target; x.v = 0; y.v = 0; light.p = light.target; }
     write();
-    let fading = false;
+    let fading = false, deferred = false;
     if (renderer) {
       if (refresh()) envFresh = true;
       if (fade(dt)) { envFresh = true; fading = src.mix > 0 && src.mix < 1; }
       const key = `${settings.blurStrength}|${settings.roughness}|${size.width}|${size.height}|${size.scale}`;
       if (key !== envKey) { envKey = key; envFresh = true; }
-      if (envFresh && src.mix > 0) renderer.renderEnv({ width: size.width, height: size.height, scale: size.scale, blur: settings.blurStrength, roughness: settings.roughness, video: src, cam: none });
-      envFresh = false;
+      // the blurred reflection is the heavy part: at most one card works it out per frame, the others wait a frame
+      if (envFresh && src.mix > 0) {
+        if (envStamp.frame === now) deferred = true;
+        else { envStamp.frame = now; renderer.renderEnv({ width: size.width, height: size.height, scale: size.scale, blur: settings.blurStrength, roughness: settings.roughness, video: src, cam: none }); envFresh = false; }
+      } else envFresh = false;
       const angle = (settings.enableTilt && !reduced ? settings.tiltStrength : 0) * (Math.PI / 180);
       renderer.renderPlate({ width: size.width, height: size.height, rotateX: y.p * angle, rotateY: -x.p * angle, capture: src.mix, glare: settings.glare * light.p, pointerX: pointer.x, pointerY: pointer.y, settings });
     }
-    if ((moving || fading || (!src.ready && !src.failed)) && visible && pageVisible) raf = requestAnimationFrame(frame);
+    if ((moving || fading || deferred || (!src.ready && !src.failed)) && visible && pageVisible) raf = requestAnimationFrame(frame);
   };
   const wake = () => { if (raf || !visible || !pageVisible) return; last = performance.now(); raf = requestAnimationFrame(frame); };
   const aim = (nx, ny, on = true) => { x.target = clamp(nx, -1, 1); y.target = clamp(ny, -1, 1); light.target = on ? 1 : 0; slowUntil = 0; wake(); };

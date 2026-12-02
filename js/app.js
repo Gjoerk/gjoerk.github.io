@@ -1,12 +1,12 @@
-import { grainient } from "./grainient.js?v=202612021056";
-import { optionWheel } from "./wheel.js?v=202612021056";
-import { reflectiveCard } from "./reflective.js?v=202612021056";
-import { beams } from "./beams.js?v=202612021056";
-import { waves } from "./lines.js?v=202612021056";
-import { liquidChrome } from "./chrome.js?v=202612021056";
-import { filmGrain } from "./grain.js?v=202612021056";
-import { drum } from "./drum.js?v=202612021056";
-import { metallicPaint } from "./metallic.js?v=202612021056";
+import { grainient } from "./grainient.js?v=202612021111";
+import { optionWheel } from "./wheel.js?v=202612021111";
+import { reflectiveCard } from "./reflective.js?v=202612021111";
+import { beams } from "./beams.js?v=202612021111";
+import { waves } from "./lines.js?v=202612021111";
+import { liquidChrome } from "./chrome.js?v=202612021111";
+import { filmGrain } from "./grain.js?v=202612021111";
+import { drum } from "./drum.js?v=202612021111";
+import { metallicPaint } from "./metallic.js?v=202612021111";
 
 const root = document.documentElement;
 const still = root.classList.contains("still");
@@ -78,7 +78,7 @@ new IntersectionObserver((es, obs) => {
   cardFx = cards.map((c, k) => { const img = new Image(); img.src = `/img/projects/${PROJECTS[k].id}.webp`; return reflectiveCard(c, { image: img, tint: CHROME, grayscale: 1, blurStrength: 5, roughness: 0.16, shine: 1.6, glare: 0.9, radius: 22, intro: !touch }); });
   paintCards();
   // soft light beams behind the cards, kept faint
-  beamsFx = beams(document.getElementById("beams"), { color: "#d9d9d4", beamWidth: 150, rotation: 28, speed: still ? 0 : 0.5, glow: 0.35, brightness: 0.9, fillLight: 0.15, grain: 0, opacity: 0.24, mouseInteraction: false, dpr: SOFT, intro: !still, paused: still });
+  beamsFx = beams(document.getElementById("beams"), { color: "#d9d9d4", beamWidth: 150, rotation: 28, speed: still ? 0 : 0.5, glow: 0.35, brightness: 0.9, fillLight: 0.15, grain: 0, opacity: 0.24, mouseInteraction: false, dpr: 1, quality: 0.5, intro: !still, paused: still });
   addGrain(document.getElementById("beams"));
 }, { threshold: 0.2 }).observe(wall);
 
@@ -289,10 +289,14 @@ const startField = () => {
 // It is rendered at its big size and scaled down into the corner, so it stays sharp in both places.
 const logoMark = document.getElementById("mark");
 const FILL = 0.86, RATIO = 2.27;   // share of its box the logo fills (metallicPaint scale), the logo's aspect ratio
+// once it sits in the corner it is re-rendered at its corner size (rendering it big and scaling it down meant
+// drawing ~40x the pixels on every frame, on every screen of the site)
+let logoSettled = false;
 function placeLogo() {
   const W = innerWidth, H = innerHeight, small = W < 760;
-  const big = Math.min(W * (small ? 0.64 : 0.3), H * 0.5, 440) / FILL;          // box width while centred
-  const seen = small ? 56 : Math.round(Math.max(60, Math.min(84, W * 0.048)));  // visible width in the corner
+  const seenW = small ? 56 : Math.round(Math.max(60, Math.min(84, W * 0.048)));
+  const big = logoSettled ? seenW / FILL : Math.min(W * (small ? 0.64 : 0.3), H * 0.5, 440) / FILL;          // box width while centred
+  const seen = seenW;  // visible width in the corner
   const gap = small ? 18 : Math.round(Math.max(20, Math.min(32, W * 0.02)));    // same distance from the left and the top edge
   const k = seen / (big * FILL), inset = (big * (1 - FILL)) / 2;
   const s = logoMark.style;
@@ -309,10 +313,17 @@ let logoFx = null;
 function showLogo() { if (!logoMark.dataset.on) { logoMark.dataset.on = 1; logoFx = metallicPaint(logoMark.querySelector(".chrome"), { imageSrc: "/logo.png", color: "#ffffff", scale: FILL, mouseTilt: 1, speed: 0.6, density: 2, distortion: 0.07, dispersion: 0.3, intro: !still }); } }
 
 // ---------------- the site appears ----------------
+function settleLogo() {
+  if (logoSettled) return;
+  logoSettled = true;
+  logoMark.classList.add("settled");   // no transition for this swap: it looks the same, only sharper and cheaper
+  placeLogo();
+}
 function showSite() {
   showLogo(); startField();
   root.classList.remove("intro", "logo-in");
   root.classList.add("ready");
+  setTimeout(settleLogo, still ? 0 : 1300);   // after the glide into the corner
   // as the page appears, the sky for the time of day plays once above the clock
   if (!still) setTimeout(() => showSky(4200), 700);
 }

@@ -26,6 +26,7 @@ button { font: inherit; color: inherit; }
 .mark { position: fixed; z-index: 70; left: 0; top: 0; width: var(--mark-w, 440px); aspect-ratio: 2.27; transform-origin: 0 0;
   transform: translate(var(--tx, 24px), var(--ty, 24px)) scale(var(--k, .2)); transition: transform 1.05s cubic-bezier(.65, 0, .2, 1), opacity .7s var(--ease); }
 .mark .chrome { display: block; width: 100%; height: 100%; }
+.mark.settled { transition: opacity .7s var(--ease); }
 .mark:focus-visible { outline-offset: 6px; border-radius: 40px; }
 html.intro .mark { transform: translate(var(--cx, 0px), var(--cy, 0px)) scale(.9); opacity: 0; pointer-events: none; transition: transform 1.2s cubic-bezier(.2, .9, .25, 1), opacity .8s var(--ease); }
 html.intro.logo-in .mark { transform: translate(var(--cx, 0px), var(--cy, 0px)) scale(1); opacity: 1; }
@@ -169,6 +170,13 @@ html.ready .mood-wrap, html.ready .clock { opacity: 1; }
   margin: calc(var(--drum-h) / -2) 0 0 calc(var(--drum-w) / -2); transition: none;
   -webkit-backface-visibility: hidden; backface-visibility: hidden; touch-action: pan-y; cursor: inherit; scroll-snap-align: none; }
 .cards.is-drum .card { will-change: transform; }
+/* on the drum each card is one flat layer: no nested 3D (the tilt), no rounded clipping mask around the WebGL
+   (its shader draws the rounded corners itself), no big blurred shadow */
+.cards.is-drum .reflective-card { perspective: none; }
+.cards.is-drum .reflective-card__body { transform: none !important; opacity: 1 !important; will-change: auto; overflow: visible; isolation: auto; background: transparent; box-shadow: none; }
+/* the far side of the drum is dimmed anyway: a plain chrome face instead of live WebGL */
+.cards.is-drum .card.is-far .reflective-card__canvas { visibility: hidden; }
+.cards.is-drum .card.is-far .reflective-card__body { background: linear-gradient(135deg, #5d6066, #2c2e33 45%, #8a8d94 70%, #3a3c41); }
 .drum__shade { position: absolute; inset: 0; z-index: 5; border-radius: 22px; background: #141517; opacity: 0; pointer-events: none; will-change: opacity; }
 .cards.is-drum .card.lit, .cards.is-drum .card:hover { transform: none; }
 .cards.is-drum .card .reflective-card__name { font-size: clamp(22px, 2vw, 28px); }
