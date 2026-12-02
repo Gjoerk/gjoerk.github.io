@@ -27,11 +27,11 @@ export function drum(root, {
   onChange,
   onMotion,               // (true) when the drum starts turning, (false) once it rests
   wheelTurn = false,      // the mouse wheel / trackpad turns the drum
-  wheelGate,              // () => boolean: may the wheel turn it right now (else the page scrolls)
+  wheelGate,              // (event) => boolean: may the wheel turn it right now (else the page scrolls)
 } = {}) {
   const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
   const state = { angle: 0, velocity: 0, target: null, drag: false, press: null, raf: 0, last: 0, active: -1, suppressClick: false };
-  let list = [], step = 60, R = 200, w = width, h = width / aspect;
+  let list = [], step = 60, R = 200, w = width, h = width / aspect, lift = 0;
 
   function layout() {
     list = cards();
@@ -44,6 +44,7 @@ export function drum(root, {
     root.style.setProperty("--drum-w", w + "px");
     root.style.setProperty("--drum-h", h + "px");
     root.style.perspective = perspective + "px";
+    lift = -R * Math.sin(Math.abs(tilt) * TO_RAD) - h * 0.02;   // and a touch more, so it reads as centred
     render();
   }
 
@@ -58,7 +59,8 @@ export function drum(root, {
       let m = memo.get(card);
       if (!m) memo.set(card, (m = { shade: shadeOf(card), z: "", vis: "", front: null, op: "" }));
       // a card on the far side turns round on the spot, so you see its face (not a mirror image) behind the others
-      card.style.transform = `translateZ(${-R}px) rotateX(${tilt}deg) rotateY(${a.toFixed(2)}deg) translateZ(${R.toFixed(1)}px)${away && backs ? " rotateY(180deg)" : ""}`;
+      // lift: the tilt drops the front card by R·sin(tilt); raise the drum by that so its front sits in the middle
+      card.style.transform = `translateY(${lift.toFixed(1)}px) translateZ(${-R}px) rotateX(${tilt}deg) rotateY(${a.toFixed(2)}deg) translateZ(${R.toFixed(1)}px)${away && backs ? " rotateY(180deg)" : ""}`;
       const op = (depthFade * Math.pow((1 - facing) / 2, 1.25)).toFixed(2);
       if (op !== m.op) { m.op = op; m.shade.style.opacity = op; }
       const z = String(Math.round(facing * 4) + 10);   // a few depth layers are enough to stack six cards
@@ -162,7 +164,7 @@ export function drum(root, {
   // mouse wheel: one notch turns one card (springing there); a trackpad turns it smoothly and it settles on a card
   let wheelT = 0;
   const onWheel = (e) => {
-    if (!wheelTurn || (wheelGate && !wheelGate())) return;
+    if (!wheelTurn || (wheelGate && !wheelGate(e))) return;
     const d = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
     if (!d) return;
     e.preventDefault();

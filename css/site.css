@@ -183,7 +183,7 @@ html.ready .mood-wrap, html.ready .clock { opacity: 1; }
 @media (max-width: 760px) {
   :root { --nav-w: 22px; --edge: 18px; --mood-lift: 6px; }
   .view-toggle { display: none; }
-  .wall { padding: 64px 0 24px 30px; }
+  .wall { padding: 24px 0 24px 30px; }
   /* every card, the first and last too, can sit in the middle */
   .cards { display: flex; gap: 14px; width: 100%; overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x mandatory; padding: 24px calc((100% - 72vw) / 2); scrollbar-width: none; -webkit-overflow-scrolling: touch; }
   .cards::-webkit-scrollbar { display: none; }
@@ -200,7 +200,8 @@ html.ready .mood-wrap, html.ready .clock { opacity: 1; }
   .wheel-wrap { opacity: 0; pointer-events: none; transition: opacity .25s var(--ease), transform .4s var(--spring); }
   .option-wheel__item { will-change: transform, opacity; }
   /* open: the wheel gets the whole screen height, over everything, on a full-screen graphite scrim */
-  .nav.is-active { z-index: 95; top: 0; height: 100svh; width: 100vw; transform: none; }
+  /* top/bottom 0 instead of a fixed height: open and folded share one middle, so the dots don't jump (iOS toolbars) */
+  .nav.is-active { z-index: 95; top: 0; bottom: 0; height: auto; width: 100vw; transform: none; }
   /* open: a dark-grey, blurred glow around the wheel that fades into the page in a soft circle;
      the rest of the site stays visible around it (real elements: a blur layer, then a tint) */
   /* the fade sits on the two layers themselves: an ancestor with opacity would cut the blur off from the page */
@@ -209,9 +210,9 @@ html.ready .mood-wrap, html.ready .clock { opacity: 1; }
   .nav.is-active .scrim > div { opacity: 1; }
   .nav.is-active.closing .scrim > div { opacity: 0; transition-duration: .45s; }
   .nav.is-active.closing .dots { opacity: 1; transition: none; }
-  .scrim__blur { position: absolute; inset: 0; -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px);
-    -webkit-mask-image: radial-gradient(ellipse 80vw 62svh at 0% 50%, #000 45%, transparent 100%); mask-image: radial-gradient(ellipse 80vw 62svh at 0% 50%, #000 45%, transparent 100%); }
-  .scrim__tint { position: absolute; inset: 0; background: radial-gradient(ellipse 80vw 62svh at 0% 50%, rgba(36, 37, 42, .95) 0%, rgba(36, 37, 42, .9) 48%, rgba(36, 37, 42, .55) 75%, rgba(36, 37, 42, 0) 100%); }
+  /* no live blur (the costliest thing a phone can draw): one soft-edged dark-grey gradient does the job */
+  .scrim__blur { display: none; }
+  .scrim__tint { position: absolute; inset: 0; will-change: opacity; background: radial-gradient(ellipse 96vw 66% at 0% 50%, rgba(36, 37, 42, .97) 0%, rgba(36, 37, 42, .94) 50%, rgba(36, 37, 42, .62) 72%, rgba(36, 37, 42, .2) 90%, rgba(36, 37, 42, 0) 100%); }
   .nav .wheel-wrap { z-index: 1; }
   .nav.is-active .wheel-wrap { opacity: 1; pointer-events: auto; transform: scale(1.25); }
   .nav.is-active .dots { opacity: 0; }

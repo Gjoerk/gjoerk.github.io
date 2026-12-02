@@ -1,12 +1,12 @@
-import { grainient } from "./grainient.js?v=202612021008";
-import { optionWheel } from "./wheel.js?v=202612021008";
-import { reflectiveCard } from "./reflective.js?v=202612021008";
-import { beams } from "./beams.js?v=202612021008";
-import { waves } from "./lines.js?v=202612021008";
-import { liquidChrome } from "./chrome.js?v=202612021008";
-import { filmGrain } from "./grain.js?v=202612021008";
-import { drum } from "./drum.js?v=202612021008";
-import { metallicPaint } from "./metallic.js?v=202612021008";
+import { grainient } from "./grainient.js?v=202612021056";
+import { optionWheel } from "./wheel.js?v=202612021056";
+import { reflectiveCard } from "./reflective.js?v=202612021056";
+import { beams } from "./beams.js?v=202612021056";
+import { waves } from "./lines.js?v=202612021056";
+import { liquidChrome } from "./chrome.js?v=202612021056";
+import { filmGrain } from "./grain.js?v=202612021056";
+import { drum } from "./drum.js?v=202612021056";
+import { metallicPaint } from "./metallic.js?v=202612021056";
 
 const root = document.documentElement;
 const still = root.classList.contains("still");
@@ -557,14 +557,10 @@ function useDrum(on, animate = false) {
       width: () => (phone.matches ? Math.min(innerWidth * 0.74, 340) : Math.min(600, innerHeight * 0.62 * 0.66, innerWidth * 0.28)),
       aspect: 0.66, gap: phone.matches ? 14 : Math.round(Math.min(600, innerHeight * 0.41) * 0.1), tilt: phone.matches ? -9 : -7,
       perspective: phone.matches ? 1000 : Math.round(innerHeight * 1.9), momentum: 0.6, depthFade: 0.72, sensitivity: phone.matches ? 1.5 : 1,
-      // desktop: scrolling over the carousel turns it, once the section is on screen (otherwise the page scrolls)
+      // desktop: scrolling over a card turns the carousel
       wheelTurn: !touch,
-      wheelGate: () => {
-        const top = wall.getBoundingClientRect().top;
-        if (Math.abs(top) > innerHeight * 0.12) return false;
-        if (Math.abs(top) > 2) wall.scrollIntoView({ behavior: still ? "auto" : "smooth", block: "start" });
-        return true;
-      },
+      // only with the pointer on a card, and only once the section is on screen; anywhere else the page scrolls on
+      wheelGate: (e) => !!e.target.closest(".card") && Math.abs(wall.getBoundingClientRect().top) < innerHeight * 0.15,
       // while it turns only the wheel follows; the colour moves to the new front card once the drum rests,
       // and the light beams and the logo hold still so the drum gets every frame
       onChange: (i, card) => { here = front = card.dataset.id; sync(); },

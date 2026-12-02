@@ -43,6 +43,7 @@ export function optionWheel(root, {
     root.append(el);
     return el;
   });
+  const memo = els.map(() => ({ op: "", fl: "", pp: "" }));
   const mark = () => els.forEach((el, i) => { el.classList.toggle("option-wheel__item--selected", i === selected); el.setAttribute("aria-selected", i === selected); });
 
   // one rAF loop eases the position toward its target and lays the options along the curve
@@ -64,11 +65,15 @@ export function optionWheel(root, {
         const ang = Math.max(-Math.PI / 2, Math.min(Math.PI / 2, d * tiltRad));
         y = R * Math.sin(ang); x = -mirror * R * (1 - Math.cos(ang)) * cfg.curve; rot = (mirror * ang * 180) / Math.PI;
       }
-      const el = els[i];
-      el.style.transform = `translate(${x.toFixed(2)}px, calc(${y.toFixed(2)}px - 50%)) rotate(${rot.toFixed(3)}deg)`;
-      el.style.opacity = String(Math.max(cfg.minOpacity, 1 - dist * cfg.fade));
-      el.style.filter = cfg.blur > 0 ? `blur(${(dist * cfg.blur).toFixed(2)}px)` : "none";
-      el.style.setProperty("--ow-p", Math.max(0, 1 - Math.min(dist, 1)).toFixed(4));
+      const el = els[i], m = memo[i];
+      // only what changed is written: the transform every frame, the rest when it moves on
+      el.style.transform = `translate(${x.toFixed(1)}px, calc(${y.toFixed(1)}px - 50%)) rotate(${rot.toFixed(2)}deg)`;
+      const op = Math.max(cfg.minOpacity, 1 - dist * cfg.fade).toFixed(2);
+      if (op !== m.op) { m.op = op; el.style.opacity = op; }
+      const fl = cfg.blur > 0 && dist > 0.02 ? `blur(${(dist * cfg.blur).toFixed(1)}px)` : "none";
+      if (fl !== m.fl) { m.fl = fl; el.style.filter = fl; }
+      const pp = Math.max(0, 1 - Math.min(dist, 1)).toFixed(2);
+      if (pp !== m.pp) { m.pp = pp; el.style.setProperty("--ow-p", pp); }
     }
     raf = settled ? null : requestAnimationFrame(frame);
   };
