@@ -30,7 +30,6 @@ button { font: inherit; color: inherit; }
 .mark:focus-visible { outline-offset: 6px; border-radius: 40px; }
 html.intro .mark { transform: translate(var(--cx, 0px), var(--cy, 0px)) scale(.9); opacity: 0; pointer-events: none; transition: transform 1.2s cubic-bezier(.2, .9, .25, 1), opacity .8s var(--ease); }
 html.intro.logo-in .mark { transform: translate(var(--cx, 0px), var(--cy, 0px)) scale(1); opacity: 1; }
-html:not(.ready):not(.intro) .mark { opacity: 0; }
 /* the hero background fades in underneath */
 html.intro:not(.field-in) .field { opacity: 0; }
 
