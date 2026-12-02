@@ -176,11 +176,9 @@ html.ready .mood-wrap, html.ready .clock { opacity: 1; }
 .cards.is-drum .reflective-card__body { transform: none !important; opacity: 1 !important; will-change: auto; overflow: visible; isolation: auto; background: transparent; box-shadow: none; }
 /* the far side of the drum is dimmed anyway: a plain chrome face instead of live WebGL */
 .cards.is-drum .card.is-far .reflective-card__canvas { visibility: hidden; }
-/* switching layouts: the cards fly as plain chrome, their live surfaces fade back in when they land */
-.cards .reflective-card__canvas { transition: opacity .35s var(--ease); }
-.cards.is-swapping .reflective-card__canvas { opacity: 0; transition: none; }
-.cards.is-swapping .reflective-card__body { background: linear-gradient(135deg, #55585e, #26282c 42%, #8d9097 66%, #303237); }
-.cards.is-swapping .card { will-change: transform; }
+/* switching layouts: a fade out and back in */
+.cards { transition: opacity .35s var(--ease), scale .45s var(--ease); }
+.cards.is-hidden { opacity: 0; scale: .985; transition-duration: .18s; }
 .cards.is-drum .card.is-far .reflective-card__body { background: linear-gradient(135deg, #5d6066, #2c2e33 45%, #8a8d94 70%, #3a3c41); }
 .drum__shade { position: absolute; inset: 0; z-index: 5; border-radius: 22px; background: #141517; opacity: 0; pointer-events: none; will-change: opacity; }
 .cards.is-drum .card.lit, .cards.is-drum .card:hover { transform: none; }
