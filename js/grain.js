@@ -18,7 +18,7 @@ const clump = (x, y, p) => {
   return (a + (b - a) * ux) * (1 - uy) + (c + (d - c) * ux) * uy;
 };
 
-export function filmGrain({ amount = 0.07, size = 1.2, frames = 6, tile = 256, still = false } = {}) {
+export function filmGrain({ amount = 0.07, size = 1.2, frames = 1, tile = 256, still = false } = {}) {
   const ratio = Math.min(window.devicePixelRatio || 1, 2);
   const cells = Math.round(tile / Math.max(size * ratio, 1)), gs = tile / cells, coarseMix = Math.min(Math.max(gs - 1, 0), 1) * 0.8;
   // Grainient scales the grain by 0.45 + 2.2·luma·(1 − luma). Two sets of tiles: one for dark backgrounds
@@ -48,8 +48,6 @@ export function filmGrain({ amount = 0.07, size = 1.2, frames = 6, tile = 256, s
     }
     frames_ = sets;
     show();
-    // a new frame 24 times a second, like the hero
-    if (!still) setInterval(() => { if (!document.hidden) { n = (n + 1) % frames; show(); } }, 1000 / 24);
   };
   // only the grain layers change each frame, nothing else on the page is restyled
   const layers = [];
@@ -58,7 +56,10 @@ export function filmGrain({ amount = 0.07, size = 1.2, frames = 6, tile = 256, s
   setTimeout(build, 2600);
   return (container, tone = "dark") => {
     const layer = document.createElement("div");
-    layer.className = "film-grain"; layer.dataset.tone = tone; layer.style.backgroundSize = `${tileSize} ${tileSize}`; layer.setAttribute("aria-hidden", "true");
+    // one tile, and the layer jumps to a new spot 24 times a second (a CSS animation of its position, which the
+    // GPU moves without repainting anything) instead of swapping images, which repainted whole screens
+    layer.className = "film-grain" + (still ? "" : " film-grain--live"); layer.dataset.tone = tone;
+    layer.style.backgroundSize = `${tileSize} ${tileSize}`; layer.style.setProperty("--tile", tileSize); layer.setAttribute("aria-hidden", "true");
     container.append(layer);
     layers.push(layer); show();
     return layer;

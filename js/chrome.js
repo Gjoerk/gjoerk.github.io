@@ -459,9 +459,13 @@ export function liquidChrome(container, {
       gl.drawArrays(gl.TRIANGLES, 0, 3);
     };
 
+    let drawnAt = 0;
     const frame = now => {
       raf = 0;
       if (lost) return;
+      // ambient motion: 30 frames a second look the same and cost half
+      if (now - drawnAt < 1000 / 30 - 2) { raf = requestAnimationFrame(frame); return; }
+      drawnAt = now;
       const s = settings;
       const dt = clamp((now - last) / 1000 || 0, 0, 0.05);
       last = Math.max(last, now);

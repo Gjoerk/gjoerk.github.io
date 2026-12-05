@@ -475,9 +475,13 @@ export function beams(container, {
       gl.drawArrays(gl.TRIANGLES, 0, 3);
     };
 
+    let drawnAt = 0;
     const frame = now => {
       raf = 0;
       if (!visible || document.hidden) return;
+      // ambient motion: 30 frames a second look the same and cost half
+      if (now - drawnAt < 1000 / 30 - 2) { raf = requestAnimationFrame(frame); return; }
+      drawnAt = now;
       const s = settings;
       const dt = last ? Math.min(0.05, (now - last) / 1000) : 1 / 60;
       last = now;

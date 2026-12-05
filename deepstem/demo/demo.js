@@ -184,6 +184,7 @@
     applySolo();
     startSources(S.pos);
     S.playing = true;
+    startTick();
     renderTransport();
   }
   function pause() {
@@ -473,11 +474,14 @@
   });
   app.addEventListener("pointerout", (e) => { if (e.target.closest("[data-tip]")) { tip?.remove(); tip = null; } });
 
-  // Animation loop
-  (function tick() {
-    if (S.playing) renderPlayhead();
+  // Animation loop: runs only while playing (it used to run 60 times a second all the time)
+  let ticking = false;
+  function tick() {
+    if (!S.playing) { ticking = false; return; }
+    renderPlayhead();
     requestAnimationFrame(tick);
-  })();
+  }
+  function startTick() { if (!ticking) { ticking = true; requestAnimationFrame(tick); } }
   new ResizeObserver(() => { if (S.mode === "stems") { lanes.forEach(drawLane); renderRuler(); renderPlayhead(); } }).observe(R.lanes);
 
   // ---------- start ----------
@@ -490,6 +494,12 @@
     show("stems");
     buildLanes();
     status("ok", "Pre-separated with DeepStem · press play, solo stems, switch models");
-    loadModel(modelId()).catch(() => {});
+    // the stems (about 2 MB) download once the demo is close to the screen, not while the page is loading
+    const near = new IntersectionObserver((es) => {
+      if (!es.some((e) => e.isIntersecting)) return;
+      near.disconnect();
+      loadModel(modelId()).catch(() => {});
+    }, { rootMargin: "500px 0px" });
+    near.observe(root);
   });
 })();

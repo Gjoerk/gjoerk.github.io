@@ -735,9 +735,13 @@ export function metallicPaint(container, {
       }
     };
 
+    let drawnAt = 0;
     const frame = now => {
       state.raf = 0;
       if (!state.alive) return;
+      // ambient motion: 30 frames a second look the same and cost half
+      if (now - drawnAt < 1000 / 30 - 2) { state.raf = requestAnimationFrame(frame); return; }
+      drawnAt = now;
       const s = settings;
       const dt = state.last ? Math.min(0.05, (now - state.last) / 1000) : 1 / 60;
       state.last = now;

@@ -35,6 +35,12 @@ html.intro:not(.field-in) .field { opacity: 0; }
 
 /* ---------------- film grain layer (backgrounds only) ---------------- */
 .film-grain { position: absolute; inset: 0; z-index: 1; pointer-events: none; }
+/* the grain flickers by jumping a fixed noise tile around (24 steps a second): a GPU move, no repaint */
+.film-grain--live { inset: calc(var(--tile) * -1); will-change: transform; animation: grain-jump .25s steps(1, end) infinite; }
+@keyframes grain-jump {
+  0% { transform: translate(0, 0); } 16.66% { transform: translate(calc(var(--tile) * 0.37), calc(var(--tile) * -0.23)); } 33.33% { transform: translate(calc(var(--tile) * -0.41), calc(var(--tile) * 0.59)); }
+  50% { transform: translate(calc(var(--tile) * 0.71), calc(var(--tile) * 0.13)); } 66.66% { transform: translate(calc(var(--tile) * -0.17), calc(var(--tile) * -0.67)); } 83.33% { transform: translate(calc(var(--tile) * 0.53), calc(var(--tile) * 0.41)); }
+}
 
 /* ---------------- search ---------------- */
 #search { position: fixed; z-index: 105; left: 50%; top: 18vh; width: min(480px, calc(100vw - 32px)); margin-left: calc(min(480px, calc(100vw - 32px)) / -2);
