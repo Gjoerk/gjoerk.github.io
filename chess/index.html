@@ -845,6 +845,10 @@ body { min-height: 100vh; min-height: 100dvh; }
 .acc div { display: flex; align-items: center; justify-content: space-between; padding: 9px 14px; gap: 10px; }
 .acc span { font-size: 13px; opacity: .75; }
 .acc b { font-size: 22px; }
+/* estimated game rating, under the accuracy boxes */
+.grate { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: -2px; }
+.grate div { padding: 0 6px; font-size: 13px; color: var(--fg-3); }
+.grate b { color: var(--fg); font: 600 15px/1 var(--font-display); margin-left: 4px; font-variant-numeric: tabular-nums; }
 /* captured pieces, under the accuracy boxes */
 .caps { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: -4px; }
 /* room for two rows, always, so a long list never pushes the panel down */
@@ -4688,6 +4692,20 @@ function classifyMove(fenBefore, m, R0, R1, prev, ply, rating, R2, prevMove) {
   const acc = Math.max(0, Math.min(100, 103.1668 * Math.exp(-0.04354 * GRADE.accK * wl) - 3.1669));
   return { cls, loss, gap, gate, acc, color: m.color, san: m.san, uci, best: best ? best.pv : null, cpWhiteAfter: (m.color === 'w' ? -1 : 1) * cpAfterOpp, mateAfter: R1.lines ? R1.lines[0]?.mate : R1.mate, fenBefore };
 }
+/**
+ * Estimated rating for how a player played this game, like chess.com's "Game Rating": a curve from accuracy to rating,
+ * fitted through chess.com's own values for a real game (60.4% → 350, 67.4% → 700) and the accuracies stronger players
+ * typically reach. Rounded to 50: it is an estimate from one game.
+ */
+const ACC_ELO = [[0, 100], [50, 200], [60, 350], [67, 700], [75, 1100], [80, 1400], [85, 1750], [90, 2150], [94, 2500], [97, 2800], [100, 3000]];
+function accToRating(a) {
+  if (a == null || isNaN(a)) return null;
+  for (let i = 1; i < ACC_ELO.length; i++) {
+    const [a0, r0] = ACC_ELO[i - 1], [a1, r1] = ACC_ELO[i];
+    if (a <= a1) return Math.round((r0 + (Math.max(a, a0) - a0) / (a1 - a0) * (r1 - r0)) / 50) * 50;
+  }
+  return 3000;
+}
 function gameRatings(game) { return { w: +game.tags.WhiteElo || null, b: +game.tags.BlackElo || null }; }
 function classifyGame(game, res) {
   const g = new Chess(game.startFen), out = [], R = gameRatings(game);
@@ -4945,6 +4963,11 @@ const Analysis = {
     $('#panel').innerHTML = `
       <header class="p-head"><span class="kicker">Game review${tags.Result ? ' · ' + esc(tags.Result) : ''}</span><h2 class="players">${player('w')}<span class="vs">vs</span>${player('b')}</h2></header>
       <div class="acc"><div class="w"><span>Accuracy</span><b>${acc('w')}</b></div><div class="b"><span>Accuracy</span><b>${acc('b')}</b></div></div>
+      <div class="grate">${['w', 'b'].map(c => {
+        // too few real decisions (outside the book) to say much
+        const own = this.marks.filter(x => x.color === c && !['book', 'forced'].includes(x.cls)).length, r = own >= 5 ? accToRating(+acc(c)) : null;
+        return `<div title="Estimated from this game's accuracy, like chess.com's Game Rating">Est. game rating <b>${r == null ? '–' : r}</b></div>`;
+      }).join('')}</div>
       <div class="caps" id="caps" aria-label="Captured pieces"></div>
       <div class="graph-wrap" id="graphWrap"><svg class="graph" id="graph" viewBox="0 0 400 96" preserveAspectRatio="none" aria-label="Evaluation over the game"></svg><div class="gdots" id="gdots"></div></div>
       <div class="pcard mv-card" id="mvCard"></div>
