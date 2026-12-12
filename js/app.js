@@ -1,12 +1,12 @@
-import { grainient } from "./grainient.js?v=202612051252";
-import { optionWheel } from "./wheel.js?v=202612051252";
-import { reflectiveCard } from "./reflective.js?v=202612051252";
-import { beams } from "./beams.js?v=202612051252";
-import { waves } from "./lines.js?v=202612051252";
-import { liquidChrome } from "./chrome.js?v=202612051252";
-import { filmGrain } from "./grain.js?v=202612051252";
-import { drum } from "./drum.js?v=202612051252";
-import { metallicPaint } from "./metallic.js?v=202612051252";
+import { grainient } from "./grainient.js?v=202612121344";
+import { optionWheel } from "./wheel.js?v=202612121344";
+import { reflectiveCard } from "./reflective.js?v=202612121344";
+import { beams } from "./beams.js?v=202612121344";
+import { waves } from "./lines.js?v=202612121344";
+import { liquidChrome } from "./chrome.js?v=202612121344";
+import { filmGrain } from "./grain.js?v=202612121344";
+import { drum } from "./drum.js?v=202612121344";
+import { metallicPaint } from "./metallic.js?v=202612121344";
 
 const root = document.documentElement;
 const still = root.classList.contains("still");
@@ -432,8 +432,10 @@ function goTo(i, fromWheel) {
 // phone: a tap on the dots opens the wheel; it stays open while it's being touched,
 // folds after a pick, a tap elsewhere or a few quiet seconds
 // while the wheel is open on a phone the animated backgrounds hold still, so the wheel gets the whole frame
+let calmed = false;
 function calm(on) {
-  if (!phone.matches) return;
+  if (on === calmed) return;
+  calmed = on;
   field?.set(on ? { speed: 0, grainAnimated: false } : { speed: 1, grainAnimated: true });
   beamsFx?.set({ paused: on && !still ? true : still });
   bandFx.soundcloud?.set({ paused: on || still });
@@ -497,10 +499,11 @@ addEventListener("click", (e) => { if (swallow) { swallow = false; e.preventDefa
 
 // mouse: while the pointer is on the wheel it's the reader's; browsed but not picked,
 // it drifts back to what's on screen a moment after the pointer leaves
-nav.addEventListener("pointerenter", (e) => { if (e.pointerType === "mouse") { busy = true; clearTimeout(back); } });
+// desktop too: while the pointer is on the wheel the animated backgrounds hold still, so every frame is the wheel's
+nav.addEventListener("pointerenter", (e) => { if (e.pointerType === "mouse") { busy = true; clearTimeout(back); calm(true); } });
 nav.addEventListener("pointerleave", (e) => {
   if (e.pointerType !== "mouse") return;
-  clearTimeout(back); back = setTimeout(() => { busy = false; lockSync = false; nav.classList.remove("is-active"); sync(true); }, 1400);
+  clearTimeout(back); back = setTimeout(() => { busy = false; lockSync = false; nav.classList.remove("is-active"); calm(false); sync(true); }, 1400);
 });
 nav.addEventListener("focusin", () => { busy = true; });
 nav.addEventListener("focusout", () => { busy = false; });

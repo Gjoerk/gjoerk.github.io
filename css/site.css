@@ -71,7 +71,7 @@ html.ready .nav { opacity: 1; }
 .option-wheel--dragging { cursor: grabbing; }
 .option-wheel__item { position: absolute; top: 50%; left: var(--ow-inset); white-space: nowrap; font-size: var(--ow-font-size); line-height: 1; font-weight: 300;
   transform-origin: left center; cursor: pointer; will-change: transform, opacity, filter;
-  color: color-mix(in srgb, var(--ow-active-color) calc(var(--ow-p, 0) * 100%), var(--ow-text-color)); transition: font-weight .2s; }
+  color: color-mix(in srgb, var(--ow-active-color) calc(var(--ow-p, 0) * 100%), var(--ow-text-color)); }   /* no font-weight transition: it re-laid the text out every frame */
 .option-wheel__item--selected { font-weight: 500; }
 .dots, .scrim { display: none; }
 

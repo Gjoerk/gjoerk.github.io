@@ -70,7 +70,9 @@ export function optionWheel(root, {
       el.style.transform = `translate(${x.toFixed(1)}px, calc(${y.toFixed(1)}px - 50%)) rotate(${rot.toFixed(2)}deg)`;
       const op = Math.max(cfg.minOpacity, 1 - dist * cfg.fade).toFixed(2);
       if (op !== m.op) { m.op = op; el.style.opacity = op; }
-      const fl = cfg.blur > 0 && dist > 0.02 ? `blur(${(dist * cfg.blur).toFixed(1)}px)` : "none";
+      // the blur moves in 0.35px steps: each change re-renders the option, so fewer, coarser steps
+      const bl = Math.round((dist * cfg.blur) / 0.35) * 0.35;
+      const fl = cfg.blur > 0 && bl > 0 ? `blur(${bl.toFixed(2)}px)` : "none";
       if (fl !== m.fl) { m.fl = fl; el.style.filter = fl; }
       const pp = Math.max(0, 1 - Math.min(dist, 1)).toFixed(2);
       if (pp !== m.pp) { m.pp = pp; el.style.setProperty("--ow-p", pp); }
