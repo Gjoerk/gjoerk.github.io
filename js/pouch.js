@@ -41,26 +41,28 @@ function sdRoundRect(px, py, cx, cy, hw, hh, r) {
 const smin = (a, b, k) => { const h = Math.max(k - Math.abs(a - b), 0) / k; return Math.min(a, b) - h * h * k * 0.25; };
 const ell = (X, Y, cx, cy, rx, ry, rot) => { const c = Math.cos(rot), s = Math.sin(rot), dx = X - cx, dy = Y - cy, u = (dx * c + dy * s) / rx, v = (-dx * s + dy * c) / ry; return (Math.hypot(u, v) - 1) * Math.min(rx, ry); };
 function padSD(X, Y) {
-  const a = smin(ell(X, Y, 0.24, 0.7, 0.075, 0.17, 0.12), ell(X, Y, 0.27, 0.9, 0.1, 0.1, 0), 0.2);            // left: a long bean down beside the product
-  const b = smin(ell(X, Y, 0.75, 0.31, 0.12, 0.068, -0.4), ell(X, Y, 0.84, 0.41, 0.055, 0.05, 0), 0.16);     // top right, a kidney above the product
+  const a = smin(ell(X, Y, 0.225, 0.71, 0.072, 0.15, 0.1), ell(X, Y, 0.255, 0.83, 0.085, 0.065, 0), 0.16);     // left: a long bean down beside the product
+  const b = smin(ell(X, Y, 0.77, 0.405, 0.1, 0.05, -0.25), ell(X, Y, 0.85, 0.44, 0.045, 0.04, 0), 0.1);      // right: a kidney under the title, above the product
   return Math.min(a, b);
 }
 // air left under the vacuum film: a few soft, stretched pockets along the product and in the tray corners,
 // and a scatter of small round bubbles. Positions in pouch coordinates (x 0..1, y 0..H).
-const BUBBLES = (() => {
+// None of them sits under any text: `boxes` are the print's text boxes of every project (pouch coordinates).
+let BUBBLES = [];
+function makeBubbles(boxes) {
   let s = 11; const r = () => (s = (s * 16807) % 2147483647) / 2147483647;
+  const clear = (x, y, ra) => boxes.every((b) => x + ra < b.x0 - 0.012 || x - ra > b.x1 + 0.012 || y + ra < b.y0 - 0.012 || y - ra > b.y1 + 0.012);
   const out = [];
-  const pockets = [[0.62, 0.99, 0.05, 0.013, -0.05], [0.85, 0.19, 0.03, 0.011, 0.7], [0.89, 0.86, 0.013, 0.04, 0.05]];
-  for (const [x, y, a, b, rot] of pockets) out.push({ x, y, a, b, rot, amp: 0.0024 + r() * 0.0012 });
-  const onText = (x, y) => (x < 0.62 && y > 0.22 && y < 0.56) || (x < 0.55 && y > 0.94);   // keep the print readable
-  for (let n = 0, tries = 0; n < 15 && tries < 200; tries++) {
+  const pockets = [[0.62, 0.99, 0.05, 0.013, -0.05], [0.89, 0.86, 0.013, 0.04, 0.05], [0.7, 0.5, 0.035, 0.011, -0.07]];
+  for (const [x, y, a, b, rot] of pockets) if (clear(x, y, Math.max(a, b)) && Math.abs(padSD(x, y)) > 0.02) out.push({ x, y, a, b, rot, amp: 0.0024 + r() * 0.0012 });
+  for (let n = 0, tries = 0; n < 15 && tries < 400; tries++) {
     const x = 0.13 + r() * 0.74, y = (0.13 + r() * 0.7) * H, rad = 0.005 + Math.pow(r(), 2) * 0.011;
-    if (onText(x, y) || Math.abs(padSD(x, y)) < 0.025) continue;   // not on a pad's edge either
+    if (!clear(x, y, rad) || Math.abs(padSD(x, y)) < 0.025) continue;   // not on the print, nor on a pad's edge
     n++;
     out.push({ x, y, a: rad, b: rad * (0.85 + r() * 0.3), rot: r() * 3, amp: rad * 0.26 });
   }
-  return out;
-})();
+  BUBBLES = out;
+}
 function bubbles(X, Y) {
   let h = 0;
   for (const b of BUBBLES) {
@@ -188,6 +190,26 @@ function outlinePath(ctx) {
   ctx.lineTo(0, ny + nh); ctx.lineTo(nd, ny); ctx.lineTo(0, ny - nh);
   ctx.lineTo(0, r); ctx.quadraticCurveTo(0, 0, r, 0); ctx.closePath();
 }
+// the print's text, in 300px card units: emit(str, x, y (baseline), size, weight, color, tracking)
+function layoutPrint(p, emit) {
+  let y = 84;   // below the tray's rim, inside the rectangle
+  for (const line of p.name) { emit(line, 38, y, p.nameSize, 800, INK, -0.035); y += p.nameSize * 0.92; }
+  y += 4;
+  for (const line of p.sub) { emit(line, 39, y, 16, 400, INK_SOFT, -0.01); y += 16.5; }
+  emit(p.claim, 39, 298, 15.5, 700, INK, -0.01);
+  p.spec.forEach((line, n) => emit(line, 39, 313 + n * 13.5, 13, 400, INK_SOFT, -0.005));
+  p.fine.forEach((line, n) => emit(line, 39, 337 + n * 9.2, 7.4, 400, INK_SOFT, 0));
+}
+function setFont(ctx, px, weight, track) { ctx.font = `${weight} ${px}px Geist, "Helvetica Neue", Arial, sans-serif`; ctx.letterSpacing = `${track * px}px`; }
+// where the text of all these prints lies, as boxes in pouch coordinates (1 card unit = 1/300)
+function textBoxes(prints) {
+  const ctx = document.createElement("canvas").getContext("2d"), out = [];
+  for (const p of prints) layoutPrint(p, (str, x, y, size, weight, _c, track) => {
+    setFont(ctx, size, weight, track); const mt = ctx.measureText(str);
+    out.push({ x0: x / 300, x1: (x + mt.width) / 300, y0: (y - (mt.actualBoundingBoxAscent || size * 0.75)) / 300, y1: (y + (mt.actualBoundingBoxDescent || size * 0.22)) / 300 });
+  });
+  return out;
+}
 function trayPath(ctx, inset = 0) {
   const i = inset * TEX_W;
   roundRectPath(ctx, TRAY.x0 * TEX_W + i, TRAY.y0 * TEX_H + i, (TRAY.x1 - TRAY.x0) * TEX_W - 2 * i, (TRAY.y1 - TRAY.y0) * TEX_H - 2 * i, TRAY.r * TEX_W);
@@ -218,17 +240,10 @@ function printLayers(p, shot) {
   // the print
   const mask = document.createElement("canvas"); mask.width = TEX_W; mask.height = TEX_H;
   const m = mask.getContext("2d"); m.fillStyle = "#fff"; m.strokeStyle = "#fff"; m.lineWidth = 2.2; m.lineJoin = "round";
-  const text = (str, x, y, size, weight, color, track = -0.02) => {
-    for (const ctx of [c, m]) { ctx.font = `${weight} ${size * k}px Geist, "Helvetica Neue", Arial, sans-serif`; ctx.letterSpacing = `${track * size * k}px`; }
+  layoutPrint(p, (str, x, y, size, weight, color, track) => {
+    for (const ctx of [c, m]) setFont(ctx, size * k, weight, track);
     c.fillStyle = color; c.fillText(str, x * k, y * k); m.fillText(str, x * k, y * k); m.strokeText(str, x * k, y * k);
-  };
-  let y = 84;   // below the tray's rim, inside the rectangle
-  for (const line of p.name) { text(line, 38, y, p.nameSize, 800, INK, -0.035); y += p.nameSize * 0.92; }
-  y += 4;
-  for (const line of p.sub) { text(line, 39, y, 16, 400, INK_SOFT, -0.01); y += 16.5; }
-  text(p.claim, 39, 298, 15.5, 700, INK, -0.01);
-  p.spec.forEach((line, n) => text(line, 39, 313 + n * 13.5, 13, 400, INK_SOFT, -0.005));
-  p.fine.forEach((line, n) => text(line, 39, 337 + n * 9.2, 7.4, 400, INK_SOFT, 0));
+  });
   c.restore();
   // material: R = occlusion (unused), G = roughness, B = metalness
   const orm = document.createElement("canvas"); orm.width = TEX_W; orm.height = TEX_H;
@@ -431,6 +446,7 @@ function fromStage() { stage?.remove(); stage = null; camera.clearViewOffset(); 
 const REST = { rx: -0.10, ry: 0.08 };
 export async function mountPouches({ cards, projects, still = false, tearAllowed = () => true }) {
   await Promise.all(["800 40px Geist", "400 20px Geist", "700 20px Geist"].map((f) => document.fonts.load(f).catch(() => {})));
+  makeBubbles(textBoxes(projects.map((p) => p.print)));   // before the surface is built: it carries them
   setup();
   sizeTo(cards[0].offsetWidth || 300);
   const units = [];
