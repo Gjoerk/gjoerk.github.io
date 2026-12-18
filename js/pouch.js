@@ -36,17 +36,26 @@ function sdRoundRect(px, py, cx, cy, hw, hh, r) {
   const qx = Math.abs(px - cx) - hw + r, qy = Math.abs(py - cy) - hh + r;
   return Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(Math.max(qx, qy), 0) - r;
 }
+// the inside is clear hydrogel: two soft pads with crisp rounded edges, like the reference sachet.
+// Signed distance in pouch coordinates (negative inside a pad).
+const smin = (a, b, k) => { const h = Math.max(k - Math.abs(a - b), 0) / k; return Math.min(a, b) - h * h * k * 0.25; };
+const ell = (X, Y, cx, cy, rx, ry, rot) => { const c = Math.cos(rot), s = Math.sin(rot), dx = X - cx, dy = Y - cy, u = (dx * c + dy * s) / rx, v = (-dx * s + dy * c) / ry; return (Math.hypot(u, v) - 1) * Math.min(rx, ry); };
+function padSD(X, Y) {
+  const a = smin(ell(X, Y, 0.24, 0.7, 0.075, 0.17, 0.12), ell(X, Y, 0.27, 0.9, 0.1, 0.1, 0), 0.2);            // left: a long bean down beside the product
+  const b = smin(ell(X, Y, 0.75, 0.31, 0.12, 0.068, -0.4), ell(X, Y, 0.84, 0.41, 0.055, 0.05, 0), 0.16);     // top right, a kidney above the product
+  return Math.min(a, b);
+}
 // air left under the vacuum film: a few soft, stretched pockets along the product and in the tray corners,
 // and a scatter of small round bubbles. Positions in pouch coordinates (x 0..1, y 0..H).
 const BUBBLES = (() => {
   let s = 11; const r = () => (s = (s * 16807) % 2147483647) / 2147483647;
   const out = [];
-  const pockets = [[0.27, 0.8, 0.05, 0.017, 1.3], [0.84, 0.47, 0.045, 0.014, 0.12], [0.62, 0.99, 0.05, 0.013, -0.05], [0.85, 0.2, 0.03, 0.012, 0.7], [0.89, 0.86, 0.013, 0.04, 0.05], [0.3, 0.6, 0.02, 0.012, 0.6]];
+  const pockets = [[0.62, 0.99, 0.05, 0.013, -0.05], [0.85, 0.19, 0.03, 0.011, 0.7], [0.89, 0.86, 0.013, 0.04, 0.05]];
   for (const [x, y, a, b, rot] of pockets) out.push({ x, y, a, b, rot, amp: 0.0024 + r() * 0.0012 });
   const onText = (x, y) => (x < 0.62 && y > 0.22 && y < 0.56) || (x < 0.55 && y > 0.94);   // keep the print readable
   for (let n = 0, tries = 0; n < 15 && tries < 200; tries++) {
     const x = 0.13 + r() * 0.74, y = (0.13 + r() * 0.7) * H, rad = 0.005 + Math.pow(r(), 2) * 0.011;
-    if (onText(x, y)) continue;
+    if (onText(x, y) || Math.abs(padSD(x, y)) < 0.025) continue;   // not on a pad's edge either
     n++;
     out.push({ x, y, a: rad, b: rad * (0.85 + r() * 0.3), rot: r() * 3, amp: rad * 0.26 });
   }
@@ -61,16 +70,20 @@ function bubbles(X, Y) {
   }
   return h;
 }
-// height in world units at (x, y) — x across 0..1, y down 0..1
+// height in world units at (x, y) — x across 0..1, y down 0..1. Also leaves in DETAIL the fine foil texture
+// (ripples, crinkles, crimp) that lies under the gel: the gel's own glossy surface doesn't have it.
+let DETAIL = 0, GEL = 0;
 function height(x, y) {
+  DETAIL = 0; GEL = 0;
   const X = x, Y = y * H;                       // isotropic coordinates
   // pouch body: the inside of the seals puffs up softly
   const body = -sdRoundRect(X, Y, 0.5, H / 2, 0.5 - SEAL_SIDE, H * (0.5 - SEAL_TB), 0.03);
   let h = 0;
   if (body > 0) {
     h += 0.026 * smooth(0, 0.2, body);
-    h += 0.0032 * fbm(X * 4.2, Y * 4.2, 3) * (0.45 + 0.55 * Math.exp(-body / 0.06));      // soft foil ripples, stronger near the seals
-    h -= 0.0011 * Math.abs(fbm(X * 9 + 4, Y * 13, 3));                                     // and fine crinkles where the vacuum pulled the foil
+    const d = 0.0032 * fbm(X * 4.2, Y * 4.2, 3) * (0.45 + 0.55 * Math.exp(-body / 0.06))    // soft foil ripples, stronger near the seals
+      - 0.0011 * Math.abs(fbm(X * 9 + 4, Y * 13, 3));                                         // and fine crinkles where the vacuum pulled the foil
+    h += d; DETAIL += d;
   } else {
     // seals: fine crimp ribs (top/bottom) and a dotted knurl (sides)
     const inTB = y < SEAL_TB || y > 1 - SEAL_TB;
@@ -98,15 +111,46 @@ function height(x, y) {
   }
   if (t > 0) h += 0.0028 * fbm(lx * 6 + 3, ly * 16, 3) * Math.exp(-Math.abs(p) / 0.03);  // creases where the film pulls round it
   if (t > 0 && p < 0) h += 0.0024 * Math.abs(fbm(Math.atan2(ly, lx) * 3.2, Math.hypot(lx, ly) * 2, 2)) * Math.exp(p / 0.07); // a few radiating folds in the tray film
+  if (t > 0) {
+    // the gel: a liquid layer that swells up from the tray's rim, the pads, and air caught in it — none on the product
+    const free = 1 - smooth(-0.02, 0, p);
+    const sd = -padSD(X, Y), pad = sd > -0.01 ? 0.011 * smooth(-0.002, 0.016, sd) + 0.007 * smooth(0.016, 0.1, sd) : 0;   // a crisp edge, then a soft dome
+    GEL = free * (0.0025 * smooth(0, 0.05, t) + 0.0016 * fbm(X * 2.3 + 1, Y * 2.3, 2) * smooth(0, 0.05, t) + pad);
+    h += GEL;
+  }
   if (t > 0.004 && p < -0.006) h += bubbles(X, Y);
   return h;
 }
 
 // height field → displacement (geometry) and a normal map (all the fine slopes)
+let GEL_MAP = null, EDGE_MAP = null;
 function buildSurface() {
-  const w = TOUCH ? 448 : 640, hgt = Math.round(w * H), hf = new Float32Array(w * hgt);
+  const w = TOUCH ? 448 : 640, hgt = Math.round(w * H), hf = new Float32Array(w * hgt), coat = new Float32Array(w * hgt), gel = new Float32Array(w * hgt);
   let max = 0;
-  for (let j = 0; j < hgt; j++) for (let i = 0; i < w; i++) { const v = height(i / (w - 1), j / (hgt - 1)); hf[j * w + i] = v; if (v > max) max = v; }
+  for (let j = 0; j < hgt; j++) for (let i = 0; i < w; i++) { const v = height(i / (w - 1), j / (hgt - 1)), o = j * w + i; hf[o] = v; coat[o] = v - DETAIL; gel[o] = GEL; if (v > max) max = v; }
+  const normals = (f) => {
+    const c = document.createElement("canvas"); c.width = w; c.height = hgt; const x = c.getContext("2d"), im = x.createImageData(w, hgt);
+    const at = (a, b) => f[Math.min(hgt - 1, Math.max(0, b)) * w + Math.min(w - 1, Math.max(0, a))];
+    for (let j = 0; j < hgt; j++) for (let i = 0; i < w; i++) {
+      const dhdx = (at(i + 1, j) - at(i - 1, j)) / (2 * step), dhdy = (at(i, j + 1) - at(i, j - 1)) / (2 * step);
+      let nx = -dhdx, ny = dhdy, nz = 1; const l = Math.hypot(nx, ny, nz); nx /= l; ny /= l; nz /= l;
+      const o = (j * w + i) * 4; im.data[o] = (nx * 0.5 + 0.5) * 255; im.data[o + 1] = (ny * 0.5 + 0.5) * 255; im.data[o + 2] = (nz * 0.5 + 0.5) * 255; im.data[o + 3] = 255;
+    }
+    x.putImageData(im, 0, 0); return new THREE.CanvasTexture(c);
+  };
+  // where the gel is, and how thick (for the print: the pads read a little milky, with a darker refracting edge)
+  GEL_MAP = document.createElement("canvas"); GEL_MAP.width = w; GEL_MAP.height = hgt;
+  { const x = GEL_MAP.getContext("2d"), im = x.createImageData(w, hgt);
+    for (let o = 0; o < gel.length; o++) { const v = Math.min(1, gel[o] / 0.012); im.data[o * 4] = im.data[o * 4 + 1] = im.data[o * 4 + 2] = 255; im.data[o * 4 + 3] = v * 255; }
+    x.putImageData(im, 0, 0); }
+  // and where its surface is steep (the pads' edges): there the gel bends the light, a thin darker line
+  EDGE_MAP = document.createElement("canvas"); EDGE_MAP.width = w; EDGE_MAP.height = hgt;
+  { const x = EDGE_MAP.getContext("2d"), im = x.createImageData(w, hgt), st = W / (w - 1);
+    for (let j = 1; j < hgt - 1; j++) for (let i = 1; i < w - 1; i++) {
+      const o = j * w + i, sl = Math.hypot(gel[o + 1] - gel[o - 1], gel[o + w] - gel[o - w]) / (2 * st);
+      im.data[o * 4] = 70; im.data[o * 4 + 1] = 78; im.data[o * 4 + 2] = 92; im.data[o * 4 + 3] = Math.min(1, Math.max(0, sl * 1.4 - 0.3)) * 255;
+    }
+    x.putImageData(im, 0, 0); }
   const disp = document.createElement("canvas"); disp.width = w; disp.height = hgt;
   const nrm = document.createElement("canvas"); nrm.width = w; nrm.height = hgt;
   const dctx = disp.getContext("2d"), nctx = nrm.getContext("2d");
@@ -122,7 +166,7 @@ function buildSurface() {
   }
   dctx.putImageData(di, 0, 0); nctx.putImageData(ni, 0, 0);
   const dt = new THREE.CanvasTexture(disp), nt = new THREE.CanvasTexture(nrm);
-  return { disp: dt, normal: nt, max };
+  return { disp: dt, normal: nt, coatNormal: normals(coat), max };
 }
 
 // ------------------------------------------------------------------ print (per project)
@@ -144,6 +188,10 @@ function outlinePath(ctx) {
   ctx.lineTo(0, ny + nh); ctx.lineTo(nd, ny); ctx.lineTo(0, ny - nh);
   ctx.lineTo(0, r); ctx.quadraticCurveTo(0, 0, r, 0); ctx.closePath();
 }
+function trayPath(ctx, inset = 0) {
+  const i = inset * TEX_W;
+  roundRectPath(ctx, TRAY.x0 * TEX_W + i, TRAY.y0 * TEX_H + i, (TRAY.x1 - TRAY.x0) * TEX_W - 2 * i, (TRAY.y1 - TRAY.y0) * TEX_H - 2 * i, TRAY.r * TEX_W);
+}
 function printLayers(p, shot) {
   const k = TEX_W / 300;   // the print is laid out in 300px card units
   // colour: silver foil, navy ink, the screenshot under the film
@@ -159,6 +207,13 @@ function printLayers(p, shot) {
   c.filter = "saturate(.9) contrast(.96)";
   c.drawImage(shot, -pw / 2, -Math.max(ph, 2 * PRODUCT.hh * TEX_H * 1.1) / 2, pw, Math.max(ph, 2 * PRODUCT.hh * TEX_H * 1.1));
   c.filter = "none"; c.restore();
+  if (GEL_MAP) {
+    // the pads: lighter, milky — and a thin darker line where their edge bends the light
+    const g = document.createElement("canvas"); g.width = TEX_W; g.height = TEX_H; const gx = g.getContext("2d");
+    gx.drawImage(GEL_MAP, 0, 0, TEX_W, TEX_H);
+    c.save(); c.globalAlpha = 0.85; c.drawImage(g, 0, 0); c.restore();
+    c.save(); c.globalAlpha = 0.45; c.globalCompositeOperation = "multiply"; c.drawImage(EDGE_MAP, 0, 0, TEX_W, TEX_H); c.restore();
+  }
   for (const b of BUBBLES) { c.beginPath(); c.ellipse(b.x * TEX_W, (b.y / H) * TEX_H, b.a * TEX_W, b.b * TEX_W, b.rot, 0, Math.PI * 2); c.fillStyle = "rgba(255,255,255,.22)"; c.fill(); }
   // the print
   const mask = document.createElement("canvas"); mask.width = TEX_W; mask.height = TEX_H;
@@ -178,12 +233,13 @@ function printLayers(p, shot) {
   // material: R = occlusion (unused), G = roughness, B = metalness
   const orm = document.createElement("canvas"); orm.width = TEX_W; orm.height = TEX_H;
   const o = orm.getContext("2d");
-  o.fillStyle = "rgb(255, 22, 255)"; o.fillRect(0, 0, TEX_W, TEX_H);                     // foil: mirror-polished metal
+  o.fillStyle = "rgb(255, 22, 255)"; o.fillRect(0, 0, TEX_W, TEX_H);                     // the seals: mirror-polished chrome
+  o.save(); o.filter = `blur(${0.006 * TEX_W}px)`; trayPath(o, 0.012); o.fillStyle = "rgb(255, 70, 255)"; o.fill(); o.restore();   // under the gel: satin foil
   // the ink is not metal, and satin
   const md = m.getImageData(0, 0, TEX_W, TEX_H), od = o.getImageData(0, 0, TEX_W, TEX_H);
   for (let i = 0; i < md.data.length; i += 4) {
     const ink = md.data[i + 3] / 255;
-    od.data[i + 1] = 22 + ink * (175 - 22);
+    od.data[i + 1] = od.data[i + 1] + ink * (175 - od.data[i + 1]);
     od.data[i + 2] = 255 * (1 - ink);
   }
   o.putImageData(od, 0, 0);
@@ -192,7 +248,7 @@ function printLayers(p, shot) {
   o.save(); o.filter = `blur(${0.004 * TEX_W}px)`; productPath(o, SHOT_INSET + 0.003); o.fillStyle = "rgb(255, 34, 0)"; o.fill(); o.restore();
   // gloss: only the film pulled over the product
   const cc = document.createElement("canvas"); cc.width = TEX_W; cc.height = TEX_H;
-  const ccx = cc.getContext("2d"); ccx.fillStyle = "#000"; ccx.fillRect(0, 0, TEX_W, TEX_H); ccx.filter = `blur(${0.012 * TEX_W}px)`; productPath(ccx, -0.012); ccx.fillStyle = "#fff"; ccx.fill();
+  const ccx = cc.getContext("2d"); ccx.fillStyle = "#000"; ccx.fillRect(0, 0, TEX_W, TEX_H); ccx.filter = `blur(${0.008 * TEX_W}px)`; trayPath(ccx, 0.004); ccx.fillStyle = "#fff"; ccx.fill(); productPath(ccx, -0.012); ccx.fill();
   ccx.filter = `blur(${0.003 * TEX_W}px)`; for (const b of BUBBLES) { ccx.beginPath(); ccx.ellipse(b.x * TEX_W, (b.y / H) * TEX_H, b.a * TEX_W * 1.2, b.b * TEX_W * 1.2, b.rot, 0, Math.PI * 2); ccx.fill(); }
   // alpha: the silhouette
   const a = document.createElement("canvas"); a.width = TEX_W; a.height = TEX_H;
@@ -255,7 +311,7 @@ function setup() {
     color: 0xffffff, metalness: 1, roughness: 1,
     normalMap: surface.normal, normalScale: new THREE.Vector2(1, 1),
     displacementMap: surface.disp, displacementScale: surface.max,
-    clearcoat: 1, clearcoatRoughness: 0.1, envMapIntensity: 1.25, alphaTest: 0.5, side: THREE.FrontSide,
+    clearcoat: 1, clearcoatRoughness: 0.035, clearcoatNormalMap: surface.coatNormal, clearcoatNormalScale: new THREE.Vector2(1, 1), envMapIntensity: 1.25, alphaTest: 0.5, side: THREE.FrontSide,
   });
   // the pouch in two pieces: the body, and the strip above the tear line (at the notches)
   const TEAR = 0.105;
