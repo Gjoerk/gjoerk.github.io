@@ -147,12 +147,19 @@ html.ready .mood-wrap, html.ready .clock { opacity: 1; }
   padding: 56px clamp(24px, 4vw, 72px) 56px calc(var(--nav-w) + clamp(12px, 2vw, 40px));
   background: radial-gradient(70% 60% at 55% 45%, #24252a 0%, #1c1d21 55%, #161719 100%); }
 /* the grid: three pouches across, two rows, sized so both rows fit the screen (5:7, like the pouch) */
-.cards { --ph: min(calc((100svh - 176px) / 2), 380px); --pw: calc(var(--ph) * 5 / 7);
+.cards { --ph: min(calc((100svh - 176px) / 2), 540px); --pw: calc(var(--ph) * 5 / 7);
   position: relative; z-index: 1; display: grid; grid-template-columns: repeat(3, var(--pw)); justify-content: center; gap: 28px clamp(28px, 3.4vw, 64px); margin: 0 auto; }
 .card { position: relative; z-index: 1; display: block; width: var(--pw); aspect-ratio: 5 / 7; color: #1d2038; cursor: pointer; touch-action: pan-y;
   -webkit-tap-highlight-color: transparent; transition: transform .5s var(--spring), opacity .4s var(--ease), filter .4s var(--ease); }
 /* the rendered pouch: its canvas reaches above the card, so the torn strip has room to fly */
 .pouch-canvas { position: absolute; left: 0; top: calc(-100% * 170 / 476); width: 100%; height: calc(100% * 646 / 476); display: block; pointer-events: none; z-index: 1; }
+.pouch-stage { position: fixed; inset: 0; width: 100vw; height: 100vh; z-index: 90; pointer-events: none; }
+/* opening a pack: its light floods the screen */
+@property --lr { syntax: "<length>"; inherits: false; initial-value: 0px; }
+.pack-light { position: fixed; inset: 0; z-index: 91; pointer-events: none; --lr: 0px;
+  background: radial-gradient(circle at var(--x) var(--y), #fff 0, #f3f5f9 calc(var(--lr) * .35), rgba(222, 226, 233, .9) calc(var(--lr) * .7), rgba(200, 205, 214, 0) var(--lr));
+  transition: --lr .7s cubic-bezier(.55, 0, .25, 1); }
+.pack-light.on { --lr: 260vmax; }
 /* soft contact shadow on the floor (cheaper than a filter on the canvas) */
 .card__shadow { position: absolute; left: 8%; right: 8%; bottom: -5%; height: 12%; z-index: 0; border-radius: 50%;
   background: radial-gradient(closest-side, rgba(0, 0, 0, .55), rgba(0, 0, 0, 0)); filter: blur(6px); transition: background .4s var(--ease), transform .5s var(--spring); }

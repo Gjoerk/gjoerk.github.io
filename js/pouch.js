@@ -178,7 +178,8 @@ function printLayers(p, shot) {
 // Each card's canvas has room above the pouch (HEAD) so the torn-off strip can fly up into it.
 const CSS_W = 340, CSS_H = 476, HEAD = 170, CV_H = CSS_H + HEAD;
 export const HEADROOM = HEAD / CSS_H;   // for the CSS: the canvas starts this many card-heights above the card
-let renderer, scene, camera, material, stripMat, pouch, body, strip, stripPivot, cut, flare, lineMat, STRIP_Y, TEAR_Y;
+let TEAR_H = 0.147;
+let renderer, scene, camera, material, stripMat, pouch, body, strip, stripPivot, cut, flare, lineMat, spill, burst, sparks = [], stripBase, STRIP_Y, TEAR_Y;
 function setup() {
   renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true, powerPreference: "high-performance" });
   renderer.toneMapping = THREE.AgXToneMapping; renderer.toneMappingExposure = 1.0;
@@ -233,7 +234,8 @@ function setup() {
   stripMat = material.clone(); stripMat.transparent = true; stripMat.alphaTest = 0.1;
   strip = new THREE.Mesh(part(1 - TEAR, 1, TOUCH ? 24 : 34), stripMat);
   stripPivot = new THREE.Group(); stripPivot.add(strip); pouch.add(body, stripPivot);
-  STRIP_Y = H / 2 - TEAR * H / 2; TEAR_Y = H / 2 - TEAR * H;
+  stripBase = strip.geometry.attributes.position.array.slice();   // the strip peels by bending these
+  STRIP_Y = H / 2 - TEAR * H / 2; TEAR_Y = H / 2 - TEAR * H; TEAR_H = TEAR * H;
   // the cut: a bright line along the tear, growing with the finger, and a flare at its tip
   const glow = (inner) => { const c = document.createElement("canvas"); c.width = c.height = 128; const x = c.getContext("2d"); const g = inner ? x.createRadialGradient(64, 64, 0, 64, 64, 64) : x.createLinearGradient(0, 0, 0, 128);
     if (inner) { g.addColorStop(0, "rgba(255,255,255,1)"); g.addColorStop(0.25, "rgba(220,235,255,.65)"); g.addColorStop(1, "rgba(200,220,255,0)"); }
@@ -243,43 +245,96 @@ function setup() {
   cut = new THREE.Mesh(new THREE.PlaneGeometry(1, 0.03), lineMat); cut.position.set(0, TEAR_Y, 0.035); pouch.add(cut);
   flare = new THREE.Sprite(new THREE.SpriteMaterial({ map: glow(true), color: new THREE.Color(1.5, 1.6, 1.8), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, toneMapped: false }));
   flare.scale.set(0.32, 0.32, 1); pouch.add(flare);
+  // light spilling out of the opening, a burst when the strip comes off, and sparks from the blade
+  spill = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: glow(false), color: new THREE.Color(1.3, 1.35, 1.5), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }));
+  spill.position.set(0, TEAR_Y + 0.02, 0.03); pouch.add(spill);
+  burst = new THREE.Sprite(new THREE.SpriteMaterial({ map: glow(true), color: new THREE.Color(1.8, 1.85, 2), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, toneMapped: false }));
+  burst.position.set(0, TEAR_Y + 0.04, 0.08); pouch.add(burst);
+  const sparkMap = glow(true);
+  for (let i = 0; i < 40; i++) {
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: sparkMap, color: new THREE.Color(1.9, 1.9, 2.1), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, toneMapped: false }));
+    sp.visible = false; pouch.add(sp); sparks.push(sp);
+  }
 }
 // render size follows the cards (grid and carousel differ): CSS width in px → renderer pixels, capped
-let sizedFor = 0;
+let sizedFor = 0, stage = null;
 function sizeTo(cssW) {
   const ratio = Math.min(devicePixelRatio || 1, TOUCH ? 2 : 2), px = Math.min(TOUCH ? 760 : 1100, Math.round(cssW * ratio));
-  if (Math.abs(px - sizedFor) < 8) return false;
+  if (stage || Math.abs(px - sizedFor) < 8) return false;
   sizedFor = px;
   renderer.setPixelRatio(1); renderer.setSize(px, Math.round(px * CV_H / CSS_W), false);
   return true;
 }
 
 const ease = (t) => 1 - Math.pow(1 - t, 3);
-// st: { rx, ry, p (0..1 how far the cut has run), from (-1 from the left edge, 1 from the right), fly (0..1 the strip leaving), pop }
+const smooth01 = (t) => { t = Math.min(1, Math.max(0, t)); return t * t * (3 - 2 * t); };
+// st: rx, ry (tilt) · p (0..1 how far the cut has run) · from (-1 left edge, 1 right edge) · shake · fly (0..1 the strip
+// snapping off) · pop (the pack's bounce) · burst (0..1 the flash) · rise (0..1 the pack lifting toward you) · t (seconds) · sparks
 function draw(target, prints, st) {
+  if (stage && target !== stage) return;   // the renderer is busy opening a pack
   for (const m of [material, stripMat]) { m.map = prints.map; m.metalnessMap = prints.orm; m.roughnessMap = prints.orm; m.alphaMap = prints.alpha; m.clearcoatMap = prints.clear; m.needsUpdate = true; }
-  pouch.rotation.set(st.rx, st.ry, 0);
-  const pop = 1 + 0.025 * Math.sin(Math.PI * Math.min(1, st.pop));
-  body.scale.set(pop, pop, 1);
-  // the cut
-  const p = st.fly > 0 ? 1 : st.p, on = p > 0.001 && st.fly < 0.35;
-  cut.visible = flare.visible = on;
-  if (on) {
-    cut.scale.x = p * W; cut.position.x = st.from * (W / 2 - (p * W) / 2);
-    flare.position.set(st.from * (W / 2 - p * W), TEAR_Y, 0.05);
-    lineMat.opacity = flare.material.opacity = 1 - st.fly / 0.35;
+  // the pack: tilt, a tremble while it's being cut, and at the end it lifts toward you
+  const rise = ease(st.rise || 0), sh = st.shake || 0;
+  pouch.rotation.set(st.rx * (1 - rise) + Math.sin(st.t * 51) * 0.01 * sh, st.ry * (1 - rise), Math.sin(st.t * 63) * 0.014 * sh);
+  pouch.position.set(Math.sin(st.t * 71) * 0.006 * sh, 0.12 * rise, 0.9 * rise);
+  const pop = st.pop || 0, squash = Math.sin(Math.PI * Math.min(1, pop)) * Math.exp(-2.5 * pop);
+  body.scale.set(1 + 0.03 * squash, 1 - 0.05 * squash, 1);
+  // the strip peels up toward you behind the blade (still attached ahead of it)
+  const pos = strip.geometry.attributes.position, arr = pos.array, peelP = st.fly > 0 ? 1 : st.p, hs = TEAR_H;
+  for (let i = 0; i < arr.length; i += 3) {
+    const x = stripBase[i], y = stripBase[i + 1], u = st.from < 0 ? (x + W / 2) / W : (W / 2 - x) / W;
+    const t = Math.max(0, peelP - u);
+    arr[i] = x - st.from * 0.32 * t * t;                         // the free end curls back toward the blade
+    arr[i + 1] = y + 0.2 * Math.pow(t, 1.3);                     // lifts
+    arr[i + 2] = stripBase[i + 2] + 0.55 * Math.pow(t, 1.5) + ((y + hs / 2) / hs) * 0.07 * t;   // and leans toward you
   }
-  // the strip: rips away from the side the cut finished on, curls up and over, and fades
-  const e = ease(st.fly), d = -st.from;
-  stripPivot.position.set(d * 0.2 * e, STRIP_Y + 0.72 * e, 0.3 * e);
-  stripPivot.rotation.set(-0.5 * e, 0.25 * e * d, -0.42 * e * d);
-  stripMat.opacity = 1 - Math.max(0, (st.fly - 0.4) / 0.5);
+  pos.needsUpdate = true; strip.geometry.computeVertexNormals();
+  // the cut: a bright seam, light spilling out of the opening, a flare at the blade
+  const p = peelP, on = p > 0.001;
+  cut.visible = flare.visible = spill.visible = on && st.fly < 0.6;
+  if (cut.visible) {
+    const fade = 1 - smooth01(st.fly / 0.6);
+    cut.scale.set(p * W, 1.4 + 2 * p, 1); cut.position.x = st.from * (W / 2 - (p * W) / 2);
+    spill.scale.set(p * W, 0.05 + 0.22 * p * p, 1); spill.position.x = cut.position.x;
+    flare.position.set(st.from * (W / 2 - p * W), TEAR_Y, 0.06); flare.scale.setScalar(0.3 + 0.12 * Math.sin(st.t * 40) + 0.25 * sh);
+    lineMat.opacity = flare.material.opacity = fade; spill.material.opacity = 0.55 * fade;
+    if (st.fly > 0) flare.visible = false;
+  }
+  // the strip snaps off: a flick up and away with a spin, then gravity, then it's gone
+  const f = st.fly || 0, e = ease(Math.min(1, f * 1.4)), d = -st.from;
+  stripPivot.position.set(d * (0.7 * e + 0.5 * f), STRIP_Y + 1.1 * e - 1.4 * f * f, 0.7 * e);
+  stripPivot.rotation.set(-2.4 * f, 0.9 * d * e, -2.2 * d * f);
+  stripMat.opacity = 1 - smooth01((f - 0.55) / 0.45);
   stripPivot.visible = stripMat.opacity > 0.01;
+  // the flash out of the open pack
+  const b = st.burst || 0;
+  burst.visible = b > 0 && b < 1;
+  if (burst.visible) { burst.scale.setScalar(0.25 + 3.2 * ease(b)); burst.material.opacity = Math.pow(1 - b, 1.5); }
+  // sparks
+  let k = 0;
+  for (const s of st.sparks || []) {
+    if (k >= sparks.length) break;
+    const sp = sparks[k++], life = s.age / s.max;
+    sp.visible = life < 1; sp.position.set(s.x, s.y, s.z); sp.scale.setScalar(s.size * (1 - life)); sp.material.opacity = 1 - life;
+  }
+  for (; k < sparks.length; k++) sparks[k].visible = false;
   renderer.render(scene, camera);
   if (target.width !== renderer.domElement.width || target.height !== renderer.domElement.height) { target.width = renderer.domElement.width; target.height = renderer.domElement.height; }
   const ctx = target.getContext("2d"); ctx.clearRect(0, 0, target.width, target.height); ctx.drawImage(renderer.domElement, 0, 0);
 }
 
+// The opening moves to a full-screen stage (so the strip can fly off and the light can flood the page):
+// the same camera, offset so the pack stays exactly where its card is.
+function toStage(canvas) {
+  const r = canvas.getBoundingClientRect(), dpr = Math.min(devicePixelRatio || 1, 1.5, Math.sqrt(3.2e6 / (innerWidth * innerHeight)));   // keep the full-screen frame affordable
+  stage = document.createElement("canvas"); stage.className = "pouch-stage"; stage.setAttribute("aria-hidden", "true");
+  document.body.append(stage);
+  renderer.setPixelRatio(1); renderer.setSize(Math.round(innerWidth * dpr), Math.round(innerHeight * dpr), false);
+  camera.setViewOffset(r.width, r.height, -r.left, -r.top, innerWidth, innerHeight);
+  sizedFor = 0;
+  return stage;
+}
+function fromStage() { stage?.remove(); stage = null; camera.clearViewOffset(); }
 
 // ------------------------------------------------------------------ cards
 const REST = { rx: -0.10, ry: 0.08 };
@@ -295,7 +350,7 @@ export async function mountPouches({ cards, projects, still = false, tearAllowed
     const cv = document.createElement("canvas"); cv.className = "pouch-canvas"; cv.setAttribute("aria-hidden", "true");
     a.append(cv);
     const prints = printLayers(p.print, img);
-    const st = { ...REST, p: 0, from: -1, fly: 0, pop: 0 };
+    const st = { ...REST, p: 0, from: -1, fly: 0, pop: 0, burst: 0, rise: 0, shake: 0, t: 0, sparks: [] };
     const render = () => draw(cv, prints, st);
     render();
     a.classList.add("is-sealed");
@@ -308,28 +363,83 @@ export async function mountPouches({ cards, projects, still = false, tearAllowed
       if (p.ext) { const w = window.open(p.href, "_blank", "noopener"); if (!w) location.href = p.href; }
       else location.href = p.href;
     };
+    // one loop per pack while anything moves: tweens, sparks, the tremble
+    const tweens = new Map();
+    let raf = 0, last = 0, target = cv;
     const tween = (key, to, ms, done) => {
-      if (still) { st[key] = to; render(); done?.(); return; }
-      const from = st[key], t0 = performance.now();
-      const step = (now) => { const t = Math.min(1, (now - t0) / ms); st[key] = from + (to - from) * t; render(); if (t < 1) requestAnimationFrame(step); else done?.(); };
-      requestAnimationFrame(step);
+      if (still) { st[key] = to; done?.(); kick(); return; }
+      tweens.set(key, { from: st[key] || 0, to, ms, t0: performance.now(), done });
+      kick();
+    };
+    const loop = (now) => {
+      raf = 0;
+      const dt = Math.min(0.05, (now - (last || now)) / 1000); last = now; st.t += dt;
+      for (const [key, tw] of tweens) {
+        const k = Math.min(1, (now - tw.t0) / tw.ms); st[key] = tw.from + (tw.to - tw.from) * k;
+        if (k >= 1) { tweens.delete(key); tw.done?.(); }
+      }
+      st.sparks = st.sparks.filter((s) => (s.age += dt) < s.max);
+      for (const s of st.sparks) { s.x += s.vx * dt; s.y += s.vy * dt; s.z += s.vz * dt; s.vy -= 2.2 * dt; s.vx *= 0.98; }
+      st.shake *= Math.exp(-dt * (drag ? 3 : 7));
+      draw(target, prints, st);
+      if (tweens.size || st.sparks.length || st.shake > 0.01 || drag) raf = requestAnimationFrame(loop);
+      else last = 0;
+    };
+    const kick = () => { if (!raf) raf = requestAnimationFrame(loop); };
+    const spray = (n, power = 1) => {
+      const bx = st.from * (W / 2 - st.p * W);
+      for (let i = 0; i < n && st.sparks.length < 40; i++) {
+        const ang = Math.random() * Math.PI * 2, v = (0.4 + Math.random() * 1.1) * power;
+        st.sparks.push({ x: bx, y: TEAR_Y, z: 0.06, vx: Math.cos(ang) * v * 0.7 - st.from * 0.4 * power, vy: Math.abs(Math.sin(ang)) * v + 0.3, vz: Math.random() * 0.6, age: 0, max: 0.35 + Math.random() * 0.4, size: 0.04 + Math.random() * 0.06 });
+      }
     };
     let pending = 0, drag = null, suppress = false, opened = false;
     a.draggable = false; a.addEventListener("dragstart", (e) => e.preventDefault());
+    // opened: the strip snaps off, light bursts out, the pack bounces, lifts toward you, the page fills with light
+    const finish = () => {
+      if (opened) return;
+      opened = true; drag = null; a.classList.add("is-opening"); a.classList.remove("is-tearing");
+      st.p = 1;
+      target = toStage(cv); cv.style.visibility = "hidden";
+      const r = cv.getBoundingClientRect();
+      const light = document.createElement("div"); light.className = "pack-light";
+      light.style.setProperty("--x", `${r.left + r.width / 2}px`); light.style.setProperty("--y", `${r.top + r.height * 0.33}px`);
+      document.body.append(light);
+      st.shake = 1; spray(26, 1.6);
+      tween("fly", 1, 900); tween("burst", 1, 700); tween("pop", 1, 700);
+      setTimeout(() => tween("rise", 1, 750), still ? 0 : 300);
+      setTimeout(() => light.classList.add("on"), still ? 0 : 560);
+      setTimeout(() => { open(); setTimeout(() => reset(light), 900); }, still ? 50 : 1200);
+    };
+    // back in the page (an external project opened in a new tab, or restored from cache): a fresh, sealed pack
+    const reset = (light) => {
+      if (stage) { fromStage(); sizeTo(a.offsetWidth || 300); }
+      light?.remove(); document.querySelectorAll(".pack-light").forEach((l) => l.remove());
+      opened = false; a.classList.remove("is-opening"); cv.style.visibility = ""; target = cv; tweens.clear();
+      Object.assign(st, REST, { p: 0, fly: 0, pop: 0, burst: 0, rise: 0, shake: 0, sparks: [] });
+      units.forEach((u) => u.render());
+    };
     // hover (mouse): the pouch turns toward the pointer and catches the light
     a.addEventListener("pointermove", (e) => {
       const r = a.getBoundingClientRect();
       if (drag && e.pointerId === drag.id) {
         const x = (e.clientX - r.left) / r.width;
-        if (!drag.moved && Math.abs(e.clientX - drag.x0) > 8) { drag.moved = true; a.classList.add("is-tearing"); }
-        if (drag.moved) { st.p = Math.max(st.p, Math.min(1, drag.from < 0 ? x : 1 - x)); e.preventDefault(); }
+        if (!drag.moved && Math.abs(e.clientX - drag.x0) > 8) { drag.moved = true; a.classList.add("is-tearing"); kick(); }
+        if (drag.moved) {
+          const np = Math.max(st.p, Math.min(1, drag.from < 0 ? x : 1 - x)), dp = np - st.p;
+          st.p = np; e.preventDefault();
+          if (dp > 0) { spray(Math.ceil(dp * 70)); st.shake = Math.min(1, st.shake + dp * 2.2); }
+          if (st.p >= 0.97) finish();   // cut all the way across: it opens right away
+          kick();
+        }
+        return;
       } else if (e.pointerType === "mouse" && !opened && !a.classList.contains("dragging") && !still) {
         st.rx = REST.rx + ((e.clientY - r.top) / r.height - 0.5) * 0.35; st.ry = REST.ry + ((e.clientX - r.left) / r.width - 0.5) * 0.45;
       } else return;
-      if (!pending) pending = requestAnimationFrame(() => { pending = 0; render(); });
+      if (!pending) pending = requestAnimationFrame(() => { pending = 0; if (!raf) draw(target, prints, st); });
     });
-    a.addEventListener("pointerleave", () => { if (!drag && !opened && !still) { Object.assign(st, REST); render(); } });
-    // a press near the top, from one side, begins a tear (it doesn't start a drag or turn the carousel)
+    a.addEventListener("pointerleave", () => { if (!drag && !opened && !still) { Object.assign(st, REST); if (!raf) render(); } });
+    // a press near the top, from one side, begins a cut (it doesn't start a drag or turn the carousel)
     a.addEventListener("pointerdown", (e) => {
       if (opened || e.button > 0 || !tearAllowed(a)) return;
       const r = a.getBoundingClientRect(), x = (e.clientX - r.left) / r.width, y = (e.clientY - r.top) / r.height;
@@ -344,15 +454,15 @@ export async function mountPouches({ cards, projects, still = false, tearAllowed
       const was = drag; drag = null; a.classList.remove("is-tearing");
       if (!was.moved) return;
       suppress = true; setTimeout(() => { suppress = false; }, 0);
-      if (st.p >= 0.78) {
-        opened = true; a.classList.add("is-opening");
-        tween("p", 1, 110, () => { tween("pop", 1, 520); tween("fly", 1, 760, () => setTimeout(open, 120)); });
-      } else tween("p", 0, 220);
+      if (opened) return;
+      // most of the way: the blade finishes the cut by itself; not far enough: the cut closes again
+      if (st.p >= 0.7) tween("p", 1, 140, finish);
+      else tween("p", 0, 260);
     };
     a.addEventListener("pointerup", release); a.addEventListener("pointercancel", release);
     a.addEventListener("click", (e) => { if (suppress || opened) { e.preventDefault(); e.stopImmediatePropagation(); } }, true);
     // back from the project (page restored from cache): a fresh, sealed pouch
-    addEventListener("pageshow", (e) => { if (e.persisted) { opened = false; a.classList.remove("is-opening"); Object.assign(st, REST, { p: 0, fly: 0, pop: 0 }); render(); } });
+    addEventListener("pageshow", (e) => { if (e.persisted && (opened || stage)) reset(); });
   }
   // the cards changed size (grid ⇄ carousel, window resized): re-render at the new size
   const resize = () => { if (sizeTo(cards[0].offsetWidth || 300)) units.forEach((u) => u.render()); };

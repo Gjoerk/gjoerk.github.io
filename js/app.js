@@ -1,10 +1,10 @@
-import { grainient } from "./grainient.js?v=202612180931";
-import { optionWheel } from "./wheel.js?v=202612180931";
-import { waves } from "./lines.js?v=202612180931";
-import { liquidChrome } from "./chrome.js?v=202612180931";
-import { filmGrain } from "./grain.js?v=202612180931";
-import { drum } from "./drum.js?v=202612180931";
-import { metallicPaint } from "./metallic.js?v=202612180931";
+import { grainient } from "./grainient.js?v=202612180952";
+import { optionWheel } from "./wheel.js?v=202612180952";
+import { waves } from "./lines.js?v=202612180952";
+import { liquidChrome } from "./chrome.js?v=202612180952";
+import { filmGrain } from "./grain.js?v=202612180952";
+import { drum } from "./drum.js?v=202612180952";
+import { metallicPaint } from "./metallic.js?v=202612180952";
 
 const root = document.documentElement;
 const still = root.classList.contains("still");
@@ -54,7 +54,7 @@ function paintCards() {}   // (the chrome cards used to take the day's colour; t
 new IntersectionObserver((es, obs) => {
   if (!es.some((e) => e.isIntersecting)) return;
   obs.disconnect();
-  import("./pouch.js?v=202612180931").then(({ mountPouches }) => mountPouches({
+  import("./pouch.js?v=202612180952").then(({ mountPouches }) => mountPouches({
     cards, projects: PROJECTS, still,
     // in the carousel only the card at the front can be torn open
     tearAllowed: (a) => !drumFx || a.classList.contains("is-front"),
@@ -539,7 +539,7 @@ function useDrum(on) {
     drumFx = drum(cardsEl, {
       cards: () => [...cardsEl.children],
       // phones: most of the width; desktop: the card is about 62% of the screen's height (bigger on big screens)
-      width: () => (phone.matches ? Math.min(innerWidth * 0.72, 340) : Math.min(560, innerHeight * 0.6 * (5 / 7), innerWidth * 0.28)),
+      width: () => (phone.matches ? Math.min(innerWidth * 0.72, 340) : Math.min(640, innerHeight * 0.6 * (5 / 7), innerWidth * 0.28)),
       aspect: 5 / 7, gap: phone.matches ? 14 : Math.round(Math.min(600, innerHeight * 0.41) * 0.1), tilt: phone.matches ? -9 : -7,
       perspective: phone.matches ? 1000 : Math.round(innerHeight * 1.9), momentum: 0.6, depthFade: 0.72, sensitivity: phone.matches ? 1.5 : 1,
       // desktop: scrolling over a card turns the carousel
