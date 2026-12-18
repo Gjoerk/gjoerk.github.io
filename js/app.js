@@ -1,10 +1,10 @@
-import { grainient } from "./grainient.js?v=202612181218";
-import { optionWheel } from "./wheel.js?v=202612181218";
-import { liquidChrome } from "./chrome.js?v=202612181218";
-import { filmGrain } from "./grain.js?v=202612181218";
-import { drum } from "./drum.js?v=202612181218";
-import { metallicPaint } from "./metallic.js?v=202612181218";
-import { vinyl } from "./vinyl.js?v=202612181218";
+import { grainient } from "./grainient.js?v=202612181224";
+import { optionWheel } from "./wheel.js?v=202612181224";
+import { filmGrain } from "./grain.js?v=202612181224";
+import { drum } from "./drum.js?v=202612181224";
+import { metallicPaint } from "./metallic.js?v=202612181224";
+import { vinyl } from "./vinyl.js?v=202612181224";
+import { printed } from "./printed.js?v=202612181224";
 
 const root = document.documentElement;
 const still = root.classList.contains("still");
@@ -57,7 +57,7 @@ function paintCards() {}   // (the chrome cards used to take the day's colour; t
 new IntersectionObserver((es, obs) => {
   if (!es.some((e) => e.isIntersecting)) return;
   obs.disconnect();
-  import("./pouch.js?v=202612181218").then(({ mountPouches }) => mountPouches({
+  import("./pouch.js?v=202612181224").then(({ mountPouches }) => mountPouches({
     cards, projects: PROJECTS, still,
     // in the carousel only the card at the front can be torn open
     tearAllowed: (a) => !drumFx || a.classList.contains("is-front"),
@@ -140,6 +140,14 @@ const bands = ELSEWHERE.map((e) => {
     vinyl(s, { href: e.href });
     return s;
   }
+  // makerworld: a chrome model prints itself, layer by layer; the model is the link
+  if (e.id === "makerworld") {
+    const s = document.createElement("section");
+    s.className = "band band--makerworld"; s.id = e.id; s.setAttribute("aria-label", "3D prints on MakerWorld");
+    s.innerHTML = `<div class="band__bg" aria-hidden="true"></div>`;
+    main.append(s);
+    return s;
+  }
   const a = document.createElement("a");
   a.className = "band band--" + e.id; a.id = e.id; a.href = e.href; a.target = "_blank"; a.rel = "noopener";
   a.innerHTML = `<div class="band__bg" aria-hidden="true"></div><span class="band__line">find me on ${e.name.toLowerCase()}</span>`;
@@ -148,14 +156,14 @@ const bands = ELSEWHERE.map((e) => {
 });
 const BAND_FX = {
   soundcloud: () => null,
-  makerworld: (el) => liquidChrome(el, { maxDevicePixelRatio: touch ? 1 : 2, color: "#7d8088", exposure: 0.6, speed: still ? 0 : 0.2, intro: !still }),
+  makerworld: (el) => printed(el.parentElement, { href: ELSEWHERE.find((e) => e.id === "makerworld").href }),
 };
 const bandFx = {};
 bands.forEach((b) => new IntersectionObserver((es, obs) => {
   if (!es.some((e) => e.isIntersecting)) return;
   obs.disconnect();
   const bg = b.querySelector(".band__bg");
-  bandFx[b.id] = BAND_FX[b.id](bg); addGrain(bg, b.id === "makerworld" ? "mid" : "dark");
+  bandFx[b.id] = BAND_FX[b.id](bg); addGrain(bg, "dark");
 }, { rootMargin: "25% 0px" }).observe(b));
 
 // the copyright sits on the last screen; there is no footer

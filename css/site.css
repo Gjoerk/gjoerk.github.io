@@ -202,7 +202,12 @@ html.ready .mood-wrap, html.ready .clock { opacity: 1; }
 .band__bg { position: absolute; inset: 0; z-index: -1; }
 .band__line { position: relative; font-size: 18px; font-weight: 400; letter-spacing: -.005em; padding: 10px 4px; text-shadow: 0 0 18px rgba(20, 21, 23, .6); }
 .band:focus-visible { outline-offset: -6px; }
-.band--makerworld .band__line { text-shadow: 0 0 14px rgba(20, 21, 23, .9), 0 0 4px rgba(20, 21, 23, .8), 0 1px 30px rgba(20, 21, 23, .7); }
+/* makerworld: a chrome model printing itself; the model is the link */
+.band--makerworld { cursor: default; background: radial-gradient(60% 60% at 50% 50%, #222327 0%, #18191c 60%, var(--g0) 100%); }
+.printed__canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; pointer-events: none; }
+.printed { position: relative; display: block; width: min(64vmin, 860px); aspect-ratio: 1.15; border-radius: 40%; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.printed:focus-visible { outline: 1px solid rgba(255, 255, 255, .5); outline-offset: 8px; }
+@media (max-width: 760px) { .printed { width: 84vw; } }
 
 /* soundcloud: one chrome record from straight above, in the middle; hover spins it, drag throws it, click opens */
 .band--soundcloud { cursor: default; background: radial-gradient(60% 60% at 50% 50%, #222327 0%, #18191c 60%, var(--g0) 100%); }
