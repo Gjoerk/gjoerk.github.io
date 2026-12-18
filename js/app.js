@@ -1,10 +1,10 @@
-import { grainient } from "./grainient.js?v=202612181138";
-import { optionWheel } from "./wheel.js?v=202612181138";
-import { waves } from "./lines.js?v=202612181138";
-import { liquidChrome } from "./chrome.js?v=202612181138";
-import { filmGrain } from "./grain.js?v=202612181138";
-import { drum } from "./drum.js?v=202612181138";
-import { metallicPaint } from "./metallic.js?v=202612181138";
+import { grainient } from "./grainient.js?v=202612181146";
+import { optionWheel } from "./wheel.js?v=202612181146";
+import { waves } from "./lines.js?v=202612181146";
+import { liquidChrome } from "./chrome.js?v=202612181146";
+import { filmGrain } from "./grain.js?v=202612181146";
+import { drum } from "./drum.js?v=202612181146";
+import { metallicPaint } from "./metallic.js?v=202612181146";
 
 const root = document.documentElement;
 const still = root.classList.contains("still");
@@ -54,11 +54,11 @@ function paintCards() {}   // (the chrome cards used to take the day's colour; t
 new IntersectionObserver((es, obs) => {
   if (!es.some((e) => e.isIntersecting)) return;
   obs.disconnect();
-  import("./pouch.js?v=202612181138").then(({ mountPouches }) => mountPouches({
+  import("./pouch.js?v=202612181146").then(({ mountPouches }) => mountPouches({
     cards, projects: PROJECTS, still,
     // in the carousel only the card at the front can be torn open
     tearAllowed: (a) => !drumFx || a.classList.contains("is-front"),
-  })).then((fx) => { pouchFx = fx; }).catch(() => cards.forEach((c) => c.classList.add("is-plain")));
+  })).then((fx) => { pouchFx = fx; fx.relief(drumFx ? 2.6 : 1.35); drumFx?.layout(); }).catch(() => cards.forEach((c) => c.classList.add("is-plain")));
 }, { rootMargin: "60% 0px" }).observe(wall);
 
 // reorder by dragging (mouse and pen): the card follows the pointer, the others make room.
@@ -536,6 +536,7 @@ function useDrum(on) {
   highlight(null);
   if (on) {
     cardsEl.classList.add("is-drum");
+    pouchFx?.relief(2.6);
     drumFx = drum(cardsEl, {
       cards: () => [...cardsEl.children],
       // phones: most of the width; desktop: the card is about 62% of the screen's height (bigger on big screens)
@@ -549,6 +550,8 @@ function useDrum(on) {
       // while it turns only the wheel follows; the colour moves to the new front card once the drum rests,
       // and the light beams and the logo hold still so the drum gets every frame
       onChange: (i, card) => { here = front = card.dataset.id; sync(); },
+      // the packs beside the front one are drawn turned, in 3D, so their vacuum-packed inside stands out
+      turnFace: (card, deg, shade) => pouchFx?.turn(card, deg, shade),
       onMotion: (moving) => { if (!moving) paintCards(); if (!still) logoFx?.set({ paused: moving }); },
     });
     const at = [...cardsEl.children].findIndex((c) => c.dataset.id === here);
@@ -556,6 +559,7 @@ function useDrum(on) {
   } else {
     drumFx.destroy(); drumFx = null;
     cardsEl.classList.remove("is-drum");
+    pouchFx?.relief(1.35);
   }
   paintCards();
 }

@@ -310,6 +310,11 @@ function setup() {
     panel(1.4, 7, 5.5, 0, 1.5, -Math.PI / 2.4, 0, 2.2, 0xe8eeff);// thinner strip, right, slightly cool
     panel(10, 2, 0, -4.5, 3, 0, -Math.PI / 2.2, 0.9);            // floor bounce
     panel(8, 5, 0, 1, -6, 0, 0, 0.55);                            // faint back wall
+    // behind and to the sides: what a pack turned away in the carousel mirrors, so its chrome stays bright
+    panel(5, 8, -6, 0.5, -3, Math.PI / 4, 0, 1.6);
+    panel(5, 8, 6, 0.5, -3, -Math.PI / 4, 0, 1.6, 0xeef3ff);
+    panel(0.4, 8, -4.2, 0.5, -4.5, Math.PI / 6, 0, 5);
+    panel(0.4, 8, 4.2, 0.5, -4.5, -Math.PI / 6, 0, 5);
     panel(0.35, 8, -2.6, 0.5, 5.5, Math.PI * 0.9, 0, 6);          // two thin tubes in front, left and right: sharp streaks across the foil
     panel(0.22, 8, 2.9, 0.5, 5.2, -Math.PI * 0.88, 0.2, 4.5, 0xeef3ff);
     panel(6, 0.25, 0, -1.6, 5.5, Math.PI, 0, 3.5);                // a low horizontal bar
@@ -325,7 +330,7 @@ function setup() {
   material = new THREE.MeshPhysicalMaterial({
     color: 0xffffff, metalness: 1, roughness: 1,
     normalMap: surface.normal, normalScale: new THREE.Vector2(1, 1),
-    displacementMap: surface.disp, displacementScale: surface.max,
+    displacementMap: surface.disp, displacementScale: (DISP_MAX = surface.max),
     clearcoat: 1, clearcoatRoughness: 0.035, clearcoatNormalMap: surface.coatNormal, clearcoatNormalScale: new THREE.Vector2(1, 1), envMapIntensity: 1.25, alphaTest: 0.5, side: THREE.FrontSide,
   });
   // the pouch in two pieces: the body, and the strip above the tear line (at the notches)
@@ -376,12 +381,16 @@ const ease = (t) => 1 - Math.pow(1 - t, 3);
 const smooth01 = (t) => { t = Math.min(1, Math.max(0, t)); return t * t * (3 - 2 * t); };
 // st: rx, ry (tilt) · p (0..1 how far the cut has run) · from (-1 left edge, 1 right edge) · shake · fly (0..1 the strip
 // snapping off) · pop (the pack's bounce) · burst (0..1 the flash) · rise (0..1 the pack lifting toward you) · t (seconds) · sparks
+// how far the vacuum-packed inside stands out (1 = as modelled): a little more in the grid, clearly in the carousel
+let RELIEF = 1.35, DISP_MAX = 0;
 function draw(target, prints, st) {
   if (stage && target !== stage) return;   // the renderer is busy opening a pack
+  for (const m of [material, stripMat]) { m.displacementScale = DISP_MAX * RELIEF; m.normalScale.setScalar(0.75 + 0.25 * RELIEF); }
+  renderer.toneMappingExposure = 1 - 0.9 * (st.shade || 0);   // turned away in the carousel: in its shadow
   for (const m of [material, stripMat]) { m.map = prints.map; m.metalnessMap = prints.orm; m.roughnessMap = prints.orm; m.alphaMap = prints.alpha; m.clearcoatMap = prints.clear; m.needsUpdate = true; }
   // the pack: tilt, a tremble while it's being cut, and at the end it lifts toward you
   const rise = ease(st.rise || 0), sh = st.shake || 0;
-  pouch.rotation.set(st.rx * (1 - rise) + Math.sin(st.t * 51) * 0.01 * sh, st.ry * (1 - rise), Math.sin(st.t * 63) * 0.014 * sh);
+  pouch.rotation.set(st.rx * (1 - rise) + Math.sin(st.t * 51) * 0.01 * sh, (st.ry + (st.turn || 0)) * (1 - rise), Math.sin(st.t * 63) * 0.014 * sh);
   pouch.position.set(Math.sin(st.t * 71) * 0.006 * sh, 0.12 * rise, 0.9 * rise);
   const pop = st.pop || 0, squash = Math.sin(Math.PI * Math.min(1, pop)) * Math.exp(-2.5 * pop);
   body.scale.set(1 + 0.03 * squash, 1 - 0.05 * squash, 1);
@@ -457,7 +466,7 @@ export async function mountPouches({ cards, projects, still = false, tearAllowed
     const cv = document.createElement("canvas"); cv.className = "pouch-canvas"; cv.setAttribute("aria-hidden", "true");
     a.append(cv);
     const prints = printLayers(p.print, img);
-    const st = { ...REST, p: 0, from: -1, fly: 0, pop: 0, burst: 0, rise: 0, shake: 0, t: 0, sparks: [] };
+    const st = { ...REST, p: 0, from: -1, fly: 0, pop: 0, burst: 0, rise: 0, shake: 0, t: 0, sparks: [], turn: 0, shade: 0 };
     const render = () => draw(cv, prints, st);
     render();
     a.classList.add("is-sealed");
@@ -574,5 +583,15 @@ export async function mountPouches({ cards, projects, still = false, tearAllowed
   // the cards changed size (grid ⇄ carousel, window resized): re-render at the new size
   const resize = () => { if (sizeTo(cards[0].offsetWidth || 300)) units.forEach((u) => u.render()); };
   new ResizeObserver(resize).observe(cards[0]);
-  return { resize, refresh: () => units.forEach((u) => u.render()) };
+  return {
+    resize, refresh: () => units.forEach((u) => u.render()),
+    // the carousel: draw this card turned by `deg` (a real 3D turn), darkened by `shade`; null = face on
+    turn(card, deg, shade = 0) {
+      const u = units.find((x) => x.a === card); if (!u) return;
+      const t = deg == null ? 0 : deg * Math.PI / 180;
+      if (Math.abs(t - u.st.turn) < 0.004 && Math.abs(shade - u.st.shade) < 0.01) return;
+      u.st.turn = t; u.st.shade = shade; u.render();
+    },
+    relief(k) { if (k !== RELIEF) { RELIEF = k; units.forEach((u) => u.render()); } },
+  };
 }

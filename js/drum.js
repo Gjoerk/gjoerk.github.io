@@ -28,6 +28,7 @@ export function drum(root, {
   onMotion,               // (true) when the drum starts turning, (false) once it rests
   wheelTurn = false,      // the mouse wheel / trackpad turns the drum
   wheelGate,              // (event) => boolean: may the wheel turn it right now (else the page scrolls)
+  turnFace,               // (card, degrees | null, shade 0..1): the card draws itself turned (real depth); null = flat again
 } = {}) {
   const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
   const state = { angle: 0, velocity: 0, target: null, drag: false, press: null, raf: 0, last: 0, active: -1, suppressClick: false };
@@ -60,9 +61,13 @@ export function drum(root, {
       if (!m) memo.set(card, (m = { shade: shadeOf(card), z: "", vis: "", front: null, op: "", far: null }));
       // a card on the far side turns round on the spot, so you see its face (not a mirror image) behind the others
       // lift: the tilt drops the front card by R·sin(tilt); raise the drum by that so its front sits in the middle
-      card.style.transform = `translateY(${lift.toFixed(1)}px) translateZ(${-R}px) rotateX(${tilt}deg) rotateY(${a.toFixed(2)}deg) translateZ(${R.toFixed(1)}px)${away && backs ? " rotateY(180deg)" : ""}`;
-      const op = (depthFade * Math.pow((1 - facing) / 2, 1.25)).toFixed(2);
+      // cards on the near side can draw themselves turned (a real 3D object): then the card only moves round
+      // the ring and faces you, and its picture does the turning — and the darkening
+      const self = !!turnFace && !away;
+      card.style.transform = `translateY(${lift.toFixed(1)}px) translateZ(${-R}px) rotateX(${tilt}deg) rotateY(${a.toFixed(2)}deg) translateZ(${R.toFixed(1)}px)${away && backs ? " rotateY(180deg)" : ""}${self ? ` rotateY(${(-a).toFixed(2)}deg)` : ""}`;
+      const dark = depthFade * Math.pow((1 - facing) / 2, 1.25), op = self ? "0.00" : dark.toFixed(2);
       if (op !== m.op) { m.op = op; m.shade.style.opacity = op; }
+      if (turnFace) { if (self) { turnFace(card, wrap(a), dark); m.turned = true; } else if (m.turned) { turnFace(card, null, 0); m.turned = false; } }
       const z = String(Math.round(facing * 4) + 10);   // a few depth layers are enough to stack six cards
       if (z !== m.z) { m.z = z; card.style.zIndex = z; }
       const vis = away && !backs ? "hidden" : "";
@@ -202,6 +207,7 @@ export function drum(root, {
       root.removeEventListener("pointerup", up); root.removeEventListener("pointercancel", up);
       root.removeEventListener("click", click, true); root.removeEventListener("keydown", key);
       root.style.perspective = ""; root.classList.remove("is-dragging");
+      if (turnFace) list.forEach((c) => turnFace(c, null, 0));
       list.forEach((c) => { c.querySelector(":scope > .drum__shade")?.remove(); c.style.transform = ""; c.style.zIndex = ""; c.style.visibility = ""; c.style.removeProperty("--drum-shade"); c.classList.remove("is-front", "is-far"); });
     },
   };
