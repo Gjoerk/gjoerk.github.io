@@ -9,13 +9,14 @@
 import * as THREE from "./vendor/three.module.js";
 
 // ------------------------------------------------------------------ layout
-// The pouch is 1 wide and 1.4 tall (5:7). Layout in fractions of width (x) and height (y, top down).
-const W = 1, H = 1.4;
+// The pouch is 1.15 wide and 1.4 tall (about 4:5, like the reference sachet). Layout in fractions of width (x)
+// and height (y, top down); sizes, and "pouch coordinates", are in world units (X 0..W, Y 0..H).
+const W = 1.15, H = 1.4;
 const TOUCH = matchMedia("(pointer: coarse)").matches;
-const TEX_W = TOUCH ? 768 : 1024, TEX_H = Math.round(TEX_W * H);   // the print's resolution (lighter on phones)
+const TEX_W = Math.round((TOUCH ? 768 : 1024) * W), PX = TEX_W / W, TEX_H = Math.round(PX * H);   // the print's resolution (lighter on phones); PX: pixels per world unit
 const SEAL_TB = 0.075, SEAL_SIDE = 0.07;
 const TRAY = { x0: 0.09, x1: 0.91, y0: 0.105, y1: 0.86, r: 0.07 };
-const PRODUCT = { cx: 0.60, cy: 0.525, hw: 0.27, hh: 0.155, r: 0.13, rot: -4 * Math.PI / 180 };
+const PRODUCT = { cx: 0.60, cy: 0.525, hw: 0.30, hh: 0.155, r: 0.13, rot: -4 * Math.PI / 180 };
 const SHOT_INSET = 0.004;   // the screenshot is printed on the pillow's top; its shoulders are film over foil
 
 // ------------------------------------------------------------------ noise
@@ -41,12 +42,13 @@ function sdRoundRect(px, py, cx, cy, hw, hh, r) {
 const smin = (a, b, k) => { const h = Math.max(k - Math.abs(a - b), 0) / k; return Math.min(a, b) - h * h * k * 0.25; };
 const ell = (X, Y, cx, cy, rx, ry, rot) => { const c = Math.cos(rot), s = Math.sin(rot), dx = X - cx, dy = Y - cy, u = (dx * c + dy * s) / rx, v = (-dx * s + dy * c) / ry; return (Math.hypot(u, v) - 1) * Math.min(rx, ry); };
 function padSD(X, Y) {
-  const a = smin(ell(X, Y, 0.225, 0.71, 0.072, 0.15, 0.1), ell(X, Y, 0.255, 0.83, 0.085, 0.065, 0), 0.16);     // left: a long bean down beside the product
-  const b = smin(ell(X, Y, 0.77, 0.405, 0.1, 0.05, -0.25), ell(X, Y, 0.85, 0.44, 0.045, 0.04, 0), 0.1);      // right: a kidney under the title, above the product
+  // (placed in fractions of the width, sized in world units)
+  const a = smin(ell(X, Y, 0.225 * W, 0.71, 0.072, 0.15, 0.1), ell(X, Y, 0.255 * W, 0.83, 0.085, 0.065, 0), 0.16);     // left: a long bean down beside the product
+  const b = smin(ell(X, Y, 0.77 * W, 0.405, 0.1, 0.05, -0.25), ell(X, Y, 0.85 * W, 0.44, 0.045, 0.04, 0), 0.1);      // right: a kidney under the title, above the product
   return Math.min(a, b);
 }
 // air left under the vacuum film: a few soft, stretched pockets along the product and in the tray corners,
-// and a scatter of small round bubbles. Positions in pouch coordinates (x 0..1, y 0..H).
+// and a scatter of small round bubbles. Positions in pouch coordinates (X 0..W, Y 0..H).
 // None of them sits under any text: `boxes` are the print's text boxes of every project (pouch coordinates).
 let BUBBLES = [];
 function makeBubbles(boxes) {
@@ -54,9 +56,9 @@ function makeBubbles(boxes) {
   const clear = (x, y, ra) => boxes.every((b) => x + ra < b.x0 - 0.012 || x - ra > b.x1 + 0.012 || y + ra < b.y0 - 0.012 || y - ra > b.y1 + 0.012);
   const out = [];
   const pockets = [[0.62, 0.99, 0.05, 0.013, -0.05], [0.89, 0.86, 0.013, 0.04, 0.05], [0.7, 0.5, 0.035, 0.011, -0.07]];
-  for (const [x, y, a, b, rot] of pockets) if (clear(x, y, Math.max(a, b)) && Math.abs(padSD(x, y)) > 0.02) out.push({ x, y, a, b, rot, amp: 0.0024 + r() * 0.0012 });
+  for (const [fx, y, a, b, rot] of pockets) { const x = fx * W; if (clear(x, y, Math.max(a, b)) && Math.abs(padSD(x, y)) > 0.02) out.push({ x, y, a, b, rot, amp: 0.0024 + r() * 0.0012 }); }
   for (let n = 0, tries = 0; n < 15 && tries < 400; tries++) {
-    const x = 0.13 + r() * 0.74, y = (0.13 + r() * 0.7) * H, rad = 0.005 + Math.pow(r(), 2) * 0.011;
+    const x = (0.13 + r() * 0.74) * W, y = (0.13 + r() * 0.7) * H, rad = 0.005 + Math.pow(r(), 2) * 0.011;
     if (!clear(x, y, rad) || Math.abs(padSD(x, y)) < 0.025) continue;   // not on the print, nor on a pad's edge
     n++;
     out.push({ x, y, a: rad, b: rad * (0.85 + r() * 0.3), rot: r() * 3, amp: rad * 0.26 });
@@ -77,9 +79,9 @@ function bubbles(X, Y) {
 let DETAIL = 0, GEL = 0;
 function height(x, y) {
   DETAIL = 0; GEL = 0;
-  const X = x, Y = y * H;                       // isotropic coordinates
+  const X = x * W, Y = y * H;                   // pouch coordinates
   // pouch body: the inside of the seals puffs up softly
-  const body = -sdRoundRect(X, Y, 0.5, H / 2, 0.5 - SEAL_SIDE, H * (0.5 - SEAL_TB), 0.03);
+  const body = -sdRoundRect(X, Y, W / 2, H / 2, W / 2 - SEAL_SIDE, H * (0.5 - SEAL_TB), 0.03);
   let h = 0;
   if (body > 0) {
     h += 0.026 * smooth(0, 0.2, body);
@@ -94,19 +96,19 @@ function height(x, y) {
     h += 0.0006 * fbm(X * 30, Y * 30, 2);
   }
   // the tray: a raised plateau with a thick rounded rim just inside its edge
-  const t = -sdRoundRect(X, Y, (TRAY.x0 + TRAY.x1) / 2, (TRAY.y0 + TRAY.y1) / 2 * H, (TRAY.x1 - TRAY.x0) / 2, (TRAY.y1 - TRAY.y0) / 2 * H, TRAY.r);
+  const t = -sdRoundRect(X, Y, (TRAY.x0 + TRAY.x1) / 2 * W, (TRAY.y0 + TRAY.y1) / 2 * H, (TRAY.x1 - TRAY.x0) / 2 * W, (TRAY.y1 - TRAY.y0) / 2 * H, TRAY.r);
   if (t > -0.02) {
     h += 0.004 * smooth(-0.004, 0.01, t);
     h += 0.0065 * Math.exp(-((t - 0.011) ** 2) / (2 * 0.0055 ** 2));
   }
   // the product (the screenshot): a thick rounded object, film pulled tight over it
   const c = Math.cos(-PRODUCT.rot), s = Math.sin(-PRODUCT.rot);
-  const dx = X - PRODUCT.cx, dy = Y - PRODUCT.cy * H;
+  const dx = X - PRODUCT.cx * W, dy = Y - PRODUCT.cy * H;
   const lx = dx * c - dy * s, ly = dx * s + dy * c;
   const p = -sdRoundRect(lx, ly, 0, 0, PRODUCT.hw, PRODUCT.hh * H, PRODUCT.r);
   if (p > 0) {
     // continuous with the film skirt outside (no crease at the edge), then an S-shaped shoulder up to the top
-    h += 0.006 + 0.019 * smooth(0, 0.085, p) + 0.003 * smooth(0.06, 0.25, p);
+    h += 0.006 + 0.011 * smooth(0, 0.07, p) + 0.0015 * smooth(0.06, 0.25, p);        // about as high as the gel pads
     h += 0.0012 * fbm(lx * 11 + 7, ly * 11, 2);                                          // the film is never perfectly flat on top
   } else if (t > 0) {
     h += 0.006 * Math.exp(p / 0.022);                                                    // the film tents down from its edge
@@ -127,7 +129,7 @@ function height(x, y) {
 // height field → displacement (geometry) and a normal map (all the fine slopes)
 let GEL_MAP = null, EDGE_MAP = null;
 function buildSurface() {
-  const w = TOUCH ? 448 : 640, hgt = Math.round(w * H), hf = new Float32Array(w * hgt), coat = new Float32Array(w * hgt), gel = new Float32Array(w * hgt);
+  const w = Math.round((TOUCH ? 448 : 640) * W), hgt = Math.round(w * H / W), hf = new Float32Array(w * hgt), coat = new Float32Array(w * hgt), gel = new Float32Array(w * hgt);
   let max = 0;
   for (let j = 0; j < hgt; j++) for (let i = 0; i < w; i++) { const v = height(i / (w - 1), j / (hgt - 1)), o = j * w + i; hf[o] = v; coat[o] = v - DETAIL; gel[o] = GEL; if (v > max) max = v; }
   const normals = (f) => {
@@ -175,14 +177,14 @@ function buildSurface() {
 const INK = "#1d2038", INK_SOFT = "#353954";
 function roundRectPath(ctx, x, y, w, h, r) { ctx.beginPath(); ctx.roundRect(x, y, w, h, r); }
 function productPath(ctx, inset = 0) {
-  const k = TEX_W, i = inset * k;
-  ctx.save(); ctx.translate(PRODUCT.cx * k, PRODUCT.cy * TEX_H); ctx.rotate(PRODUCT.rot);
+  const k = PX, i = inset * k;
+  ctx.save(); ctx.translate(PRODUCT.cx * TEX_W, PRODUCT.cy * TEX_H); ctx.rotate(PRODUCT.rot);
   roundRectPath(ctx, -PRODUCT.hw * k + i, -PRODUCT.hh * TEX_H + i, 2 * PRODUCT.hw * k - 2 * i, 2 * PRODUCT.hh * TEX_H - 2 * i, Math.max(4, PRODUCT.r * k - i));
   ctx.restore();
 }
 function outlinePath(ctx) {
   // the pouch silhouette: rounded corners and two tear notches in the side seals
-  const k = TEX_W, r = 0.045 * k, ny = 0.105 * TEX_H, nd = 0.026 * k, nh = 0.018 * TEX_H;
+  const k = TEX_W, r = 0.045 * PX, ny = 0.105 * TEX_H, nd = 0.026 * PX, nh = 0.018 * TEX_H;
   ctx.beginPath();
   ctx.moveTo(r, 0); ctx.lineTo(k - r, 0); ctx.quadraticCurveTo(k, 0, k, r);
   ctx.lineTo(k, ny - nh); ctx.lineTo(k - nd, ny); ctx.lineTo(k, ny + nh);
@@ -190,7 +192,7 @@ function outlinePath(ctx) {
   ctx.lineTo(0, ny + nh); ctx.lineTo(nd, ny); ctx.lineTo(0, ny - nh);
   ctx.lineTo(0, r); ctx.quadraticCurveTo(0, 0, r, 0); ctx.closePath();
 }
-// the print's text, in 300px card units: emit(str, x, y (baseline), size, weight, color, tracking)
+// the print's text, in card units (300 per world unit, from the top left): emit(str, x, y (baseline), size, weight, color, tracking)
 function layoutPrint(p, emit) {
   let y = 84;   // below the tray's rim, inside the rectangle
   for (const line of p.name) { emit(line, 38, y, p.nameSize, 800, INK, -0.035); y += p.nameSize * 0.92; }
@@ -201,7 +203,7 @@ function layoutPrint(p, emit) {
   p.fine.forEach((line, n) => emit(line, 39, 337 + n * 9.2, 7.4, 400, INK_SOFT, 0));
 }
 function setFont(ctx, px, weight, track) { ctx.font = `${weight} ${px}px Geist, "Helvetica Neue", Arial, sans-serif`; ctx.letterSpacing = `${track * px}px`; }
-// where the text of all these prints lies, as boxes in pouch coordinates (1 card unit = 1/300)
+// where the text of all these prints lies, as boxes in pouch coordinates (1 card unit = 1/300 world unit)
 function textBoxes(prints) {
   const ctx = document.createElement("canvas").getContext("2d"), out = [];
   for (const p of prints) layoutPrint(p, (str, x, y, size, weight, _c, track) => {
@@ -211,11 +213,11 @@ function textBoxes(prints) {
   return out;
 }
 function trayPath(ctx, inset = 0) {
-  const i = inset * TEX_W;
-  roundRectPath(ctx, TRAY.x0 * TEX_W + i, TRAY.y0 * TEX_H + i, (TRAY.x1 - TRAY.x0) * TEX_W - 2 * i, (TRAY.y1 - TRAY.y0) * TEX_H - 2 * i, TRAY.r * TEX_W);
+  const i = inset * PX;
+  roundRectPath(ctx, TRAY.x0 * TEX_W + i, TRAY.y0 * TEX_H + i, (TRAY.x1 - TRAY.x0) * TEX_W - 2 * i, (TRAY.y1 - TRAY.y0) * TEX_H - 2 * i, TRAY.r * PX);
 }
 function printLayers(p, shot) {
-  const k = TEX_W / 300;   // the print is laid out in 300px card units
+  const k = PX / 300;   // the print is laid out in card units
   // colour: silver foil, navy ink, the screenshot under the film
   const col = document.createElement("canvas"); col.width = TEX_W; col.height = TEX_H;
   const c = col.getContext("2d");
@@ -224,7 +226,7 @@ function printLayers(p, shot) {
   c.fillStyle = g; c.fillRect(0, 0, TEX_W, TEX_H);
   // the screenshot, cropped into the product's shape
   c.save(); productPath(c, SHOT_INSET); c.clip();
-  const pw = 2 * PRODUCT.hw * TEX_W * 1.06, ph = pw * shot.height / shot.width;
+  const pw = 2 * PRODUCT.hw * PX * 1.06, ph = pw * shot.height / shot.width;
   c.translate(PRODUCT.cx * TEX_W, PRODUCT.cy * TEX_H); c.rotate(PRODUCT.rot);
   c.filter = "saturate(.9) contrast(.96)";
   c.drawImage(shot, -pw / 2, -Math.max(ph, 2 * PRODUCT.hh * TEX_H * 1.1) / 2, pw, Math.max(ph, 2 * PRODUCT.hh * TEX_H * 1.1));
@@ -236,7 +238,7 @@ function printLayers(p, shot) {
     c.save(); c.globalAlpha = 0.85; c.drawImage(g, 0, 0); c.restore();
     c.save(); c.globalAlpha = 0.45; c.globalCompositeOperation = "multiply"; c.drawImage(EDGE_MAP, 0, 0, TEX_W, TEX_H); c.restore();
   }
-  for (const b of BUBBLES) { c.beginPath(); c.ellipse(b.x * TEX_W, (b.y / H) * TEX_H, b.a * TEX_W, b.b * TEX_W, b.rot, 0, Math.PI * 2); c.fillStyle = "rgba(255,255,255,.22)"; c.fill(); }
+  for (const b of BUBBLES) { c.beginPath(); c.ellipse(b.x * PX, b.y * PX, b.a * PX, b.b * PX, b.rot, 0, Math.PI * 2); c.fillStyle = "rgba(255,255,255,.22)"; c.fill(); }
   // the print
   const mask = document.createElement("canvas"); mask.width = TEX_W; mask.height = TEX_H;
   const m = mask.getContext("2d"); m.fillStyle = "#fff"; m.strokeStyle = "#fff"; m.lineWidth = 2.2; m.lineJoin = "round";
@@ -264,7 +266,7 @@ function printLayers(p, shot) {
   // gloss: only the film pulled over the product
   const cc = document.createElement("canvas"); cc.width = TEX_W; cc.height = TEX_H;
   const ccx = cc.getContext("2d"); ccx.fillStyle = "#000"; ccx.fillRect(0, 0, TEX_W, TEX_H); ccx.filter = `blur(${0.008 * TEX_W}px)`; trayPath(ccx, 0.004); ccx.fillStyle = "#fff"; ccx.fill(); productPath(ccx, -0.012); ccx.fill();
-  ccx.filter = `blur(${0.003 * TEX_W}px)`; for (const b of BUBBLES) { ccx.beginPath(); ccx.ellipse(b.x * TEX_W, (b.y / H) * TEX_H, b.a * TEX_W * 1.2, b.b * TEX_W * 1.2, b.rot, 0, Math.PI * 2); ccx.fill(); }
+  ccx.filter = `blur(${0.003 * TEX_W}px)`; for (const b of BUBBLES) { ccx.beginPath(); ccx.ellipse(b.x * PX, b.y * PX, b.a * PX * 1.2, b.b * PX * 1.2, b.rot, 0, Math.PI * 2); ccx.fill(); }
   // alpha: the silhouette
   const a = document.createElement("canvas"); a.width = TEX_W; a.height = TEX_H;
   const ac = a.getContext("2d"); ac.fillStyle = "#000"; ac.fillRect(0, 0, TEX_W, TEX_H); outlinePath(ac); ac.fillStyle = "#fff"; ac.fill();
@@ -276,7 +278,7 @@ function printLayers(p, shot) {
 
 // ------------------------------------------------------------------ renderer (one for all cards)
 // Each card's canvas has room above the pouch (HEAD) so the torn-off strip can fly up into it.
-const CSS_W = 340, CSS_H = 476, HEAD = 170, CV_H = CSS_H + HEAD;
+const CSS_H = 476, CSS_W = Math.round(CSS_H * W / H), HEAD = 170, CV_H = CSS_H + HEAD;
 export const HEADROOM = HEAD / CSS_H;   // for the CSS: the canvas starts this many card-heights above the card
 let TEAR_H = 0.147;
 let renderer, scene, camera, material, stripMat, pouch, body, strip, stripPivot, cut, flare, lineMat, spill, burst, sparks = [], stripBase, STRIP_Y, TEAR_Y;
@@ -336,7 +338,7 @@ function setup() {
   // the pouch in two pieces: the body, and the strip above the tear line (at the notches)
   const TEAR = 0.105;
   const part = (v0, v1, segY) => {
-    const g = new THREE.PlaneGeometry(W, (v1 - v0) * H, TOUCH ? 150 : 220, segY), uv = g.attributes.uv;
+    const g = new THREE.PlaneGeometry(W, (v1 - v0) * H, Math.round((TOUCH ? 150 : 220) * W), segY), uv = g.attributes.uv;
     for (let i = 0; i < uv.count; i++) uv.setY(i, v0 + uv.getY(i) * (v1 - v0));
     return g;
   };

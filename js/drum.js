@@ -63,11 +63,12 @@ export function drum(root, {
       // lift: the tilt drops the front card by R·sin(tilt); raise the drum by that so its front sits in the middle
       // cards on the near side can draw themselves turned (a real 3D object): then the card only moves round
       // the ring and faces you, and its picture does the turning — and the darkening
-      const self = !!turnFace && !away;
-      card.style.transform = `translateY(${lift.toFixed(1)}px) translateZ(${-R}px) rotateX(${tilt}deg) rotateY(${a.toFixed(2)}deg) translateZ(${R.toFixed(1)}px)${away && backs ? " rotateY(180deg)" : ""}${self ? ` rotateY(${(-a).toFixed(2)}deg)` : ""}`;
+      // (the far side too: there the picture shows the face turned round by half a turn, so it never reads as a mirror image)
+      const self = !!turnFace && (!away || backs);
+      card.style.transform = `translateY(${lift.toFixed(1)}px) translateZ(${-R}px) rotateX(${tilt}deg) rotateY(${a.toFixed(2)}deg) translateZ(${R.toFixed(1)}px)${self ? ` rotateY(${(-a).toFixed(2)}deg)` : away && backs ? " rotateY(180deg)" : ""}`;
       const dark = depthFade * Math.pow((1 - facing) / 2, 1.25), op = self ? "0.00" : dark.toFixed(2);
       if (op !== m.op) { m.op = op; m.shade.style.opacity = op; }
-      if (turnFace) { if (self) { turnFace(card, wrap(a), dark); m.turned = true; } else if (m.turned) { turnFace(card, null, 0); m.turned = false; } }
+      if (turnFace) { if (self) { turnFace(card, wrap(away ? a + 180 : a), dark); m.turned = true; } else if (m.turned) { turnFace(card, null, 0); m.turned = false; } }
       const z = String(Math.round(facing * 4) + 10);   // a few depth layers are enough to stack six cards
       if (z !== m.z) { m.z = z; card.style.zIndex = z; }
       const vis = away && !backs ? "hidden" : "";

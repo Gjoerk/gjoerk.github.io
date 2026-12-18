@@ -1,10 +1,10 @@
-import { grainient } from "./grainient.js?v=202612181204";
-import { optionWheel } from "./wheel.js?v=202612181204";
-import { liquidChrome } from "./chrome.js?v=202612181204";
-import { filmGrain } from "./grain.js?v=202612181204";
-import { drum } from "./drum.js?v=202612181204";
-import { metallicPaint } from "./metallic.js?v=202612181204";
-import { vinyl } from "./vinyl.js?v=202612181204";
+import { grainient } from "./grainient.js?v=202612181218";
+import { optionWheel } from "./wheel.js?v=202612181218";
+import { liquidChrome } from "./chrome.js?v=202612181218";
+import { filmGrain } from "./grain.js?v=202612181218";
+import { drum } from "./drum.js?v=202612181218";
+import { metallicPaint } from "./metallic.js?v=202612181218";
+import { vinyl } from "./vinyl.js?v=202612181218";
 
 const root = document.documentElement;
 const still = root.classList.contains("still");
@@ -35,6 +35,9 @@ const wall = document.createElement("section");
 wall.className = "wall"; wall.id = "projects"; wall.setAttribute("aria-label", "Projects");
 wall.innerHTML = `<div class="view-toggle" role="group" aria-label="Card layout"><button type="button" data-view="grid" aria-label="Grid" title="Grid"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="2.5" y="2.5" width="6.5" height="6.5" rx="1.6"/><rect x="11" y="2.5" width="6.5" height="6.5" rx="1.6"/><rect x="2.5" y="11" width="6.5" height="6.5" rx="1.6"/><rect x="11" y="11" width="6.5" height="6.5" rx="1.6"/></svg></button><button type="button" data-view="drum" aria-label="Carousel" title="Carousel"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="6.5" y="3" width="7" height="14" rx="1.6"/><path d="M4 5.2 1.8 6v8l2.2.8M16 5.2l2.2.8v8l-2.2.8"/></svg></button></div><div class="cards" id="cards" tabindex="-1"></div>`;
 main.append(wall);
+// the same film grain as on the soundcloud screen, once the section comes near
+{ const bg = Object.assign(document.createElement("div"), { className: "wall__bg" }); bg.setAttribute("aria-hidden", "true"); wall.prepend(bg);
+  new IntersectionObserver((es, obs) => { if (es.some((e) => e.isIntersecting)) { obs.disconnect(); addGrain(bg, "dark"); } }, { rootMargin: "25% 0px" }).observe(wall); }
 const cardsEl = wall.querySelector("#cards");
 PROJECTS.forEach((p) => {
   const a = document.createElement("a");
@@ -54,7 +57,7 @@ function paintCards() {}   // (the chrome cards used to take the day's colour; t
 new IntersectionObserver((es, obs) => {
   if (!es.some((e) => e.isIntersecting)) return;
   obs.disconnect();
-  import("./pouch.js?v=202612181204").then(({ mountPouches }) => mountPouches({
+  import("./pouch.js?v=202612181218").then(({ mountPouches }) => mountPouches({
     cards, projects: PROJECTS, still,
     // in the carousel only the card at the front can be torn open
     tearAllowed: (a) => !drumFx || a.classList.contains("is-front"),
@@ -548,8 +551,8 @@ function useDrum(on) {
     drumFx = drum(cardsEl, {
       cards: () => [...cardsEl.children],
       // phones: most of the width; desktop: the card is about 62% of the screen's height (bigger on big screens)
-      width: () => (phone.matches ? Math.min(innerWidth * 0.72, 340) : Math.min(640, innerHeight * 0.6 * (5 / 7), innerWidth * 0.28)),
-      aspect: 5 / 7, gap: phone.matches ? 14 : Math.round(Math.min(600, innerHeight * 0.41) * 0.1), tilt: phone.matches ? -9 : -7,
+      width: () => (phone.matches ? Math.min(innerWidth * 0.82, 391) : Math.min(736, innerHeight * 0.6 * (23 / 28), innerWidth * 0.32)),
+      aspect: 23 / 28, gap: phone.matches ? 14 : Math.round(Math.min(600, innerHeight * 0.41) * 0.1), tilt: phone.matches ? -9 : -7,
       perspective: phone.matches ? 1000 : Math.round(innerHeight * 1.9), momentum: 0.6, depthFade: 0.72, sensitivity: phone.matches ? 1.5 : 1,
       // desktop: scrolling over a card turns the carousel
       wheelTurn: !touch,

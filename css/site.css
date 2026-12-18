@@ -145,11 +145,12 @@ html.ready .mood-wrap, html.ready .clock { opacity: 1; }
 /* a clean graphite room: one soft lift of light behind the cards, darker toward the edges */
 .wall { position: relative; height: 100svh; min-height: 520px; display: grid; align-content: center; justify-items: center; overflow: hidden;
   padding: 56px clamp(24px, 4vw, 72px) 56px calc(var(--nav-w) + clamp(12px, 2vw, 40px));
-  background: radial-gradient(70% 60% at 55% 45%, #24252a 0%, #1c1d21 55%, #161719 100%); }
+  isolation: isolate; background: radial-gradient(60% 60% at 50% 50%, #222327 0%, #18191c 60%, var(--g0) 100%); }   /* as the soundcloud screen */
+.wall__bg { position: absolute; inset: 0; z-index: -1; pointer-events: none; }
 /* the grid: three pouches across, two rows, sized so both rows fit the screen (5:7, like the pouch) */
-.cards { --ph: min(calc((100svh - 176px) / 2), 540px); --pw: calc(var(--ph) * 5 / 7);
+.cards { --ph: min(calc((100svh - 176px) / 2), 540px); --pw: calc(var(--ph) * 23 / 28);
   position: relative; z-index: 1; display: grid; grid-template-columns: repeat(3, var(--pw)); justify-content: center; gap: 28px clamp(28px, 3.4vw, 64px); margin: 0 auto; }
-.card { position: relative; z-index: 1; display: block; width: var(--pw); aspect-ratio: 5 / 7; color: #1d2038; cursor: pointer; touch-action: pan-y;
+.card { position: relative; z-index: 1; display: block; width: var(--pw); aspect-ratio: 23 / 28; color: #1d2038; cursor: pointer; touch-action: pan-y;
   -webkit-tap-highlight-color: transparent; transition: transform .5s var(--spring), opacity .4s var(--ease), filter .4s var(--ease); }
 /* the rendered pouch: its canvas reaches above the card, so the torn strip has room to fly */
 .pouch-canvas { position: absolute; left: 0; top: calc(-100% * 170 / 476); width: 100%; height: calc(100% * 646 / 476); display: block; pointer-events: none; z-index: 1; }
@@ -253,7 +254,7 @@ html.ready .mood-wrap, html.ready .clock { opacity: 1; }
   .cards { display: flex; gap: 14px; width: 100%; overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x mandatory; padding: 24px calc((100% - 72vw) / 2); scrollbar-width: none; -webkit-overflow-scrolling: touch; }
   .cards::-webkit-scrollbar { display: none; }
   /* a swipe that starts on a card moves the carousel (sideways) or the page (up and down) */
-  .card { flex: 0 0 72vw; width: auto; aspect-ratio: 5 / 7; scroll-snap-align: center; scroll-snap-stop: always; cursor: pointer; touch-action: pan-x pan-y; }
+  .card { flex: 0 0 82vw; width: auto; aspect-ratio: 23 / 28; scroll-snap-align: center; scroll-snap-stop: always; cursor: pointer; touch-action: pan-x pan-y; }
   .card.lit { transform: scale(1.03); }
   /* the wheel folds into seven dots on the left edge; touching them opens it */
   .nav { width: 34px; height: 60vh; }
