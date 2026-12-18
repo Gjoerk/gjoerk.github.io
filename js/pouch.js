@@ -16,7 +16,7 @@ const TOUCH = matchMedia("(pointer: coarse)").matches;
 const TEX_W = Math.round((TOUCH ? 768 : 1024) * W), PX = TEX_W / W, TEX_H = Math.round(PX * H);   // the print's resolution (lighter on phones); PX: pixels per world unit
 const SEAL_TB = 0.075, SEAL_SIDE = 0.07;
 const TRAY = { x0: 0.09, x1: 0.91, y0: 0.105, y1: 0.86, r: 0.07 };
-const PRODUCT = { cx: 0.60, cy: 0.525, hw: 0.30, hh: 0.155, r: 0.13, rot: -4 * Math.PI / 180 };
+const PRODUCT = { cx: 0.60, cy: 0.557, hw: 0.30, hh: 0.133, r: 0.13, rot: -4 * Math.PI / 180 };
 const SHOT_INSET = 0.004;   // the screenshot is printed on the pillow's top; its shoulders are film over foil
 
 // ------------------------------------------------------------------ noise
@@ -43,8 +43,8 @@ const smin = (a, b, k) => { const h = Math.max(k - Math.abs(a - b), 0) / k; retu
 const ell = (X, Y, cx, cy, rx, ry, rot) => { const c = Math.cos(rot), s = Math.sin(rot), dx = X - cx, dy = Y - cy, u = (dx * c + dy * s) / rx, v = (-dx * s + dy * c) / ry; return (Math.hypot(u, v) - 1) * Math.min(rx, ry); };
 function padSD(X, Y) {
   // (placed in fractions of the width, sized in world units)
-  const a = smin(ell(X, Y, 0.225 * W, 0.71, 0.072, 0.15, 0.1), ell(X, Y, 0.255 * W, 0.83, 0.085, 0.065, 0), 0.16);     // left: a long bean down beside the product
-  const b = smin(ell(X, Y, 0.77 * W, 0.405, 0.1, 0.05, -0.25), ell(X, Y, 0.85 * W, 0.44, 0.045, 0.04, 0), 0.1);      // right: a kidney under the title, above the product
+  const a = smin(ell(X, Y, 0.235 * W, 0.73, 0.07, 0.135, 0.1), ell(X, Y, 0.262 * W, 0.83, 0.08, 0.055, 0), 0.16);     // left: a long bean down beside the product
+  const b = smin(ell(X, Y, 0.74 * W, 0.45, 0.095, 0.048, -0.25), ell(X, Y, 0.815 * W, 0.485, 0.043, 0.038, 0), 0.1);      // right: a kidney under the title, above the product
   return Math.min(a, b);
 }
 // air left under the vacuum film: a few soft, stretched pockets along the product and in the tray corners,
@@ -56,12 +56,12 @@ function makeBubbles(boxes) {
   const clear = (x, y, ra) => boxes.every((b) => x + ra < b.x0 - 0.012 || x - ra > b.x1 + 0.012 || y + ra < b.y0 - 0.012 || y - ra > b.y1 + 0.012);
   const out = [];
   const pockets = [[0.62, 0.99, 0.05, 0.013, -0.05], [0.89, 0.86, 0.013, 0.04, 0.05], [0.7, 0.5, 0.035, 0.011, -0.07]];
-  for (const [fx, y, a, b, rot] of pockets) { const x = fx * W; if (clear(x, y, Math.max(a, b)) && Math.abs(padSD(x, y)) > 0.02) out.push({ x, y, a, b, rot, amp: 0.0024 + r() * 0.0012 }); }
+  for (const [fx, y, a, b, rot] of pockets) { const x = fx * W; if (clear(x, y, Math.max(a, b)) && Math.abs(padSD(x, y)) > 0.02) out.push({ x, y, a, b, rot, amp: 0.0011 + r() * 0.0005 }); }
   for (let n = 0, tries = 0; n < 15 && tries < 400; tries++) {
     const x = (0.13 + r() * 0.74) * W, y = (0.13 + r() * 0.7) * H, rad = 0.005 + Math.pow(r(), 2) * 0.011;
     if (!clear(x, y, rad) || Math.abs(padSD(x, y)) < 0.025) continue;   // not on the print, nor on a pad's edge
     n++;
-    out.push({ x, y, a: rad, b: rad * (0.85 + r() * 0.3), rot: r() * 3, amp: rad * 0.26 });
+    out.push({ x, y, a: rad, b: rad * (0.85 + r() * 0.3), rot: r() * 3, amp: rad * 0.12 });
   }
   BUBBLES = out;
 }
@@ -77,14 +77,18 @@ function bubbles(X, Y) {
 // height in world units at (x, y) — x across 0..1, y down 0..1. Also leaves in DETAIL the fine foil texture
 // (ripples, crinkles, crimp) that lies under the gel: the gel's own glossy surface doesn't have it.
 let DETAIL = 0, GEL = 0;
+const PLATEAU = 0.03, GEL_FULL = 0.003;   // the tray's height; gel this thick reads fully milky
 function height(x, y) {
   DETAIL = 0; GEL = 0;
   const X = x * W, Y = y * H;                   // pouch coordinates
   // pouch body: the inside of the seals puffs up softly
   const body = -sdRoundRect(X, Y, W / 2, H / 2, W / 2 - SEAL_SIDE, H * (0.5 - SEAL_TB), 0.03);
+  // the tray: one flat raised plateau (the vacuum-packed inside), with a slim rounded rim along its edge
+  const t = -sdRoundRect(X, Y, (TRAY.x0 + TRAY.x1) / 2 * W, (TRAY.y0 + TRAY.y1) / 2 * H, (TRAY.x1 - TRAY.x0) / 2 * W, (TRAY.y1 - TRAY.y0) / 2 * H, TRAY.r);
   let h = 0;
   if (body > 0) {
-    h += 0.026 * smooth(0, 0.2, body);
+    const lift = smooth(-0.004, 0.028, t);
+    h += 0.026 * smooth(0, 0.2, body) * (1 - lift) + PLATEAU * lift;
     const d = 0.0032 * fbm(X * 4.2, Y * 4.2, 3) * (0.45 + 0.55 * Math.exp(-body / 0.06))    // soft foil ripples, stronger near the seals
       - 0.0011 * Math.abs(fbm(X * 9 + 4, Y * 13, 3));                                         // and fine crinkles where the vacuum pulled the foil
     h += d; DETAIL += d;
@@ -95,31 +99,26 @@ function height(x, y) {
     else h += 0.0005 * (Math.sin(X * Math.PI * 2 * 140) * Math.sin(Y * Math.PI * 2 * 140));
     h += 0.0006 * fbm(X * 30, Y * 30, 2);
   }
-  // the tray: a raised plateau with a thick rounded rim just inside its edge
-  const t = -sdRoundRect(X, Y, (TRAY.x0 + TRAY.x1) / 2 * W, (TRAY.y0 + TRAY.y1) / 2 * H, (TRAY.x1 - TRAY.x0) / 2 * W, (TRAY.y1 - TRAY.y0) / 2 * H, TRAY.r);
-  if (t > -0.02) {
-    h += 0.004 * smooth(-0.004, 0.01, t);
-    h += 0.0065 * Math.exp(-((t - 0.011) ** 2) / (2 * 0.0055 ** 2));
-  }
+  if (t > -0.02) h += 0.0022 * Math.exp(-((t - 0.012) ** 2) / (2 * 0.005 ** 2));
   // the product (the screenshot): a thick rounded object, film pulled tight over it
   const c = Math.cos(-PRODUCT.rot), s = Math.sin(-PRODUCT.rot);
   const dx = X - PRODUCT.cx * W, dy = Y - PRODUCT.cy * H;
   const lx = dx * c - dy * s, ly = dx * s + dy * c;
   const p = -sdRoundRect(lx, ly, 0, 0, PRODUCT.hw, PRODUCT.hh * H, PRODUCT.r);
   if (p > 0) {
-    // continuous with the film skirt outside (no crease at the edge), then an S-shaped shoulder up to the top
-    h += 0.006 + 0.011 * smooth(0, 0.07, p) + 0.0015 * smooth(0.06, 0.25, p);        // about as high as the gel pads
-    h += 0.0012 * fbm(lx * 11 + 7, ly * 11, 2);                                          // the film is never perfectly flat on top
+    // only a little thicker than the rest of the plateau: a soft step, flat on top
+    h += 0.0016 + 0.0034 * smooth(0, 0.035, p);
+    h += 0.0005 * fbm(lx * 11 + 7, ly * 11, 2);                                          // the film is never perfectly flat on top
   } else if (t > 0) {
-    h += 0.006 * Math.exp(p / 0.022);                                                    // the film tents down from its edge
+    h += 0.0016 * Math.exp(p / 0.012);                                                   // the film tents down from its edge
   }
-  if (t > 0) h += 0.0028 * fbm(lx * 6 + 3, ly * 16, 3) * Math.exp(-Math.abs(p) / 0.03);  // creases where the film pulls round it
-  if (t > 0 && p < 0) h += 0.0024 * Math.abs(fbm(Math.atan2(ly, lx) * 3.2, Math.hypot(lx, ly) * 2, 2)) * Math.exp(p / 0.07); // a few radiating folds in the tray film
+  if (t > 0) h += 0.0012 * fbm(lx * 6 + 3, ly * 16, 3) * Math.exp(-Math.abs(p) / 0.03);  // creases where the film pulls round it
+  if (t > 0 && p < 0) h += 0.0012 * Math.abs(fbm(Math.atan2(ly, lx) * 3.2, Math.hypot(lx, ly) * 2, 2)) * Math.exp(p / 0.07); // a few radiating folds in the tray film
   if (t > 0) {
     // the gel: a liquid layer that swells up from the tray's rim, the pads, and air caught in it — none on the product
     const free = 1 - smooth(-0.02, 0, p);
-    const sd = -padSD(X, Y), pad = sd > -0.01 ? 0.011 * smooth(-0.002, 0.016, sd) + 0.007 * smooth(0.016, 0.1, sd) : 0;   // a crisp edge, then a soft dome
-    GEL = free * (0.0025 * smooth(0, 0.05, t) + 0.0016 * fbm(X * 2.3 + 1, Y * 2.3, 2) * smooth(0, 0.05, t) + pad);
+    const sd = -padSD(X, Y), pad = sd > -0.01 ? 0.0024 * smooth(-0.002, 0.01, sd) + 0.0006 * smooth(0.01, 0.08, sd) : 0;   // a crisp edge, nearly flush
+    GEL = free * (0.0007 * smooth(0, 0.05, t) + 0.0005 * fbm(X * 2.3 + 1, Y * 2.3, 2) * smooth(0, 0.05, t) + pad);
     h += GEL;
   }
   if (t > 0.004 && p < -0.006) h += bubbles(X, Y);
@@ -145,14 +144,14 @@ function buildSurface() {
   // where the gel is, and how thick (for the print: the pads read a little milky, with a darker refracting edge)
   GEL_MAP = document.createElement("canvas"); GEL_MAP.width = w; GEL_MAP.height = hgt;
   { const x = GEL_MAP.getContext("2d"), im = x.createImageData(w, hgt);
-    for (let o = 0; o < gel.length; o++) { const v = Math.min(1, gel[o] / 0.012); im.data[o * 4] = im.data[o * 4 + 1] = im.data[o * 4 + 2] = 255; im.data[o * 4 + 3] = v * 255; }
+    for (let o = 0; o < gel.length; o++) { const v = Math.min(1, gel[o] / GEL_FULL); im.data[o * 4] = im.data[o * 4 + 1] = im.data[o * 4 + 2] = 255; im.data[o * 4 + 3] = v * 255; }
     x.putImageData(im, 0, 0); }
   // and where its surface is steep (the pads' edges): there the gel bends the light, a thin darker line
   EDGE_MAP = document.createElement("canvas"); EDGE_MAP.width = w; EDGE_MAP.height = hgt;
   { const x = EDGE_MAP.getContext("2d"), im = x.createImageData(w, hgt), st = W / (w - 1);
     for (let j = 1; j < hgt - 1; j++) for (let i = 1; i < w - 1; i++) {
       const o = j * w + i, sl = Math.hypot(gel[o + 1] - gel[o - 1], gel[o + w] - gel[o - w]) / (2 * st);
-      im.data[o * 4] = 70; im.data[o * 4 + 1] = 78; im.data[o * 4 + 2] = 92; im.data[o * 4 + 3] = Math.min(1, Math.max(0, sl * 1.4 - 0.3)) * 255;
+      im.data[o * 4] = 70; im.data[o * 4 + 1] = 78; im.data[o * 4 + 2] = 92; im.data[o * 4 + 3] = Math.min(1, Math.max(0, sl * 5 - 0.3)) * 255;
     }
     x.putImageData(im, 0, 0); }
   const disp = document.createElement("canvas"); disp.width = w; disp.height = hgt;
@@ -194,13 +193,14 @@ function outlinePath(ctx) {
 }
 // the print's text, in card units (300 per world unit, from the top left): emit(str, x, y (baseline), size, weight, color, tracking)
 function layoutPrint(p, emit) {
-  let y = 84;   // below the tray's rim, inside the rectangle
-  for (const line of p.name) { emit(line, 38, y, p.nameSize, 800, INK, -0.035); y += p.nameSize * 0.92; }
-  y += 4;
-  for (const line of p.sub) { emit(line, 39, y, 16, 400, INK_SOFT, -0.01); y += 16.5; }
-  emit(p.claim, 39, 298, 15.5, 700, INK, -0.01);
-  p.spec.forEach((line, n) => emit(line, 39, 313 + n * 13.5, 13, 400, INK_SOFT, -0.005));
-  p.fine.forEach((line, n) => emit(line, 39, 337 + n * 9.2, 7.4, 400, INK_SOFT, 0));
+  const k = 0.86, x = 54;   // well inside the tray's flat top, clear of its rounded edge
+  let y = 94;
+  for (const line of p.name) { emit(line, x - 1, y, p.nameSize * k, 800, INK, -0.035); y += p.nameSize * k * 0.92; }
+  y += 3;
+  for (const line of p.sub) { emit(line, x, y, 16 * k, 400, INK_SOFT, -0.01); y += 16.5 * k; }
+  emit(p.claim, x, 300, 15.5 * k, 700, INK, -0.01);
+  p.spec.forEach((line, n) => emit(line, x, 313 + n * 11.6, 13 * k, 400, INK_SOFT, -0.005));
+  p.fine.forEach((line, n) => emit(line, x, 335 + n * 8.4, 7, 400, INK_SOFT, 0));
 }
 function setFont(ctx, px, weight, track) { ctx.font = `${weight} ${px}px Geist, "Helvetica Neue", Arial, sans-serif`; ctx.letterSpacing = `${track * px}px`; }
 // where the text of all these prints lies, as boxes in pouch coordinates (1 card unit = 1/300 world unit)
