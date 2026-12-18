@@ -26,33 +26,34 @@ export function flexy(container, { href, src, label = "3D prints on MakerWorld" 
   // ---------------------------------------------------------------- the soft body
   const x = new Float32Array(N * 3), xp = new Float32Array(N * 3), up = new Float32Array(N * 3);
   let Rc = 0.97, L0 = 0, H0 = 0;                    // ring radius, rest segment length, rest sag (curvature)
-  const home = new THREE.Quaternion(), tilt = new THREE.Quaternion().setFromEuler(new THREE.Euler(-1.08, 0, 0.18));
-  const spinQ = new THREE.Quaternion(), Y = new THREE.Vector3(0, 1, 0), tmp = new THREE.Vector3();
+  // home: seen from the top (the ring's axis toward you), slowly turning about that axis; a right-drag turns it
+  const home = new THREE.Quaternion(), orient = new THREE.Quaternion();
+  const spinQ = new THREE.Quaternion(), Z = new THREE.Vector3(0, 0, 1), tmp = new THREE.Vector3();
   let spin = 0;
   const homeAt = (i, out) => out.set(Rc * Math.cos((i / N) * Math.PI * 2), Rc * Math.sin((i / N) * Math.PI * 2), 0).applyQuaternion(home);
   function resetBody() {
     L0 = 2 * Rc * Math.sin(Math.PI / N); H0 = Rc * (1 - Math.cos((2 * Math.PI) / N));
-    home.copy(spinQ.setFromAxisAngle(Y, spin)).multiply(tilt);
+    home.copy(orient).multiply(spinQ.setFromAxisAngle(Z, spin));
     const z = new THREE.Vector3(0, 0, 1).applyQuaternion(home);
     for (let i = 0; i < N; i++) { homeAt(i, tmp); x[i * 3] = xp[i * 3] = tmp.x; x[i * 3 + 1] = xp[i * 3 + 1] = tmp.y; x[i * 3 + 2] = xp[i * 3 + 2] = tmp.z; up[i * 3] = z.x; up[i * 3 + 1] = z.y; up[i * 3 + 2] = z.z; }
   }
   const grab = { i: -1, target: new THREE.Vector3(), plane: new THREE.Plane(), moved: 0, x0: 0, y0: 0, t0: 0, id: 0 };
   function step(dt) {
     // home: the ring floats in its place, turning slowly; a weak pull, so it stretches when you drag it away
-    if (!still) spin += dt * 0.32;
-    home.copy(spinQ.setFromAxisAngle(Y, spin)).multiply(tilt);
-    const kHome = grab.i >= 0 ? 0.0025 : 0.006, damp = 0.972;
+    if (!still) spin += dt * 0.12;
+    home.copy(orient).multiply(spinQ.setFromAxisAngle(Z, spin));
+    const kHome = grab.i >= 0 ? 0.0012 : 0.006, damp = 0.965;   // held: it follows the hand more than it stretches
     for (let i = 0; i < N; i++) {
       const o = i * 3; homeAt(i, tmp);
       for (let k = 0; k < 3; k++) { const v = (x[o + k] - xp[o + k]) * damp; xp[o + k] = x[o + k]; x[o + k] += v + (tmp.getComponent(k) - x[o + k]) * kHome; }
     }
     if (grab.i >= 0) { const o = grab.i * 3; x[o] += (grab.target.x - x[o]) * 0.55; x[o + 1] += (grab.target.y - x[o + 1]) * 0.55; x[o + 2] += (grab.target.z - x[o + 2]) * 0.55; }
-    for (let it = 0; it < 6; it++) {
+    for (let it = 0; it < 10; it++) {
       // stretch: neighbours keep their spacing (softly: the fins let it stretch)
       for (let i = 0; i < N; i++) {
         const a = i * 3, b = ((i + 1) % N) * 3;
         const dx = x[b] - x[a], dy = x[b + 1] - x[a + 1], dz = x[b + 2] - x[a + 2], d = Math.hypot(dx, dy, dz) || 1e-6;
-        const c = ((d - L0) / d) * 0.5 * (d > L0 ? 0.16 : 0.5);   // easier to stretch than to squash
+        const c = ((d - L0) / d) * 0.5 * (d > L0 ? 0.42 : 0.85);   // firm: it stretches a little, squashes less
         x[a] += dx * c; x[a + 1] += dy * c; x[a + 2] += dz * c; x[b] -= dx * c; x[b + 1] -= dy * c; x[b + 2] -= dz * c;
       }
       // bend: every node keeps its curvature (how far it stands out from its neighbours' midpoint), in
@@ -62,7 +63,7 @@ export function flexy(container, { href, src, label = "3D prints on MakerWorld" 
         const mx = (x[a] + x[b]) / 2, my = (x[a + 1] + x[b + 1]) / 2, mz = (x[a + 2] + x[b + 2]) / 2;
         let ex = x[o] - mx, ey = x[o + 1] - my, ez = x[o + 2] - mz, e = Math.hypot(ex, ey, ez);
         if (e < 1e-5) continue;
-        const c = ((H0 - e) / e) * 0.22, cx = ex * c, cy = ey * c, cz = ez * c;
+        const c = ((H0 - e) / e) * 0.6, cx = ex * c, cy = ey * c, cz = ez * c;
         x[o] += cx * (2 / 3); x[o + 1] += cy * (2 / 3); x[o + 2] += cz * (2 / 3);
         x[a] -= cx / 3; x[a + 1] -= cy / 3; x[a + 2] -= cz / 3; x[b] -= cx / 3; x[b + 1] -= cy / 3; x[b + 2] -= cz / 3;
       }
@@ -208,6 +209,7 @@ export function flexy(container, { href, src, label = "3D prints on MakerWorld" 
     return bd < Math.max(26, tube * 1.35) ? best : -1;
   }
   container.addEventListener("pointermove", (e) => {
+    if (turn.id >= 0 && e.pointerId === turn.id) { rotateBy(e.clientX - turn.x, e.clientY - turn.y); turn.x = e.clientX; turn.y = e.clientY; return; }
     if (grab.i >= 0 && e.pointerId === grab.id) {
       pointerRay(e); ray.ray.intersectPlane(grab.plane, grab.target);
       grab.moved = Math.max(grab.moved, Math.hypot(e.clientX - grab.x0, e.clientY - grab.y0));
@@ -215,8 +217,22 @@ export function flexy(container, { href, src, label = "3D prints on MakerWorld" 
     }
     if (e.pointerType === "mouse") container.style.cursor = pick(e) >= 0 ? "grab" : "";
   });
+  // right-drag (anywhere on the screen): turn the ring, like turning it in your fingers
+  const turn = { id: -1, x: 0, y: 0 }, dq = new THREE.Quaternion(), qa = new THREE.Quaternion(), X = new THREE.Vector3(1, 0, 0), Yw = new THREE.Vector3(0, 1, 0), cen = new THREE.Vector3();
+  function rotateBy(dx, dy) {
+    dq.setFromAxisAngle(Yw, dx * 0.007).multiply(qa.setFromAxisAngle(X, dy * 0.007));
+    orient.premultiply(dq).normalize();
+    cen.set(0, 0, 0); for (let i = 0; i < N; i++) { cen.x += x[i * 3] / N; cen.y += x[i * 3 + 1] / N; cen.z += x[i * 3 + 2] / N; }
+    for (const arr of [x, xp]) for (let i = 0; i < N; i++) { tmp.fromArray(arr, i * 3).sub(cen).applyQuaternion(dq).add(cen).toArray(arr, i * 3); }
+    for (let i = 0; i < N; i++) tmp.fromArray(up, i * 3).applyQuaternion(dq).toArray(up, i * 3);
+  }
+  container.addEventListener("contextmenu", (e) => { if (ready) e.preventDefault(); });
   container.addEventListener("pointerdown", (e) => {
-    if (e.button !== 0 || grab.i >= 0) return;
+    if (e.button === 2 && ready && turn.id < 0 && grab.i < 0) {
+      e.preventDefault(); turn.id = e.pointerId; turn.x = e.clientX; turn.y = e.clientY;
+      container.setPointerCapture?.(e.pointerId); container.style.cursor = "move"; held = false; go(); return;
+    }
+    if (e.button !== 0 || grab.i >= 0 || turn.id >= 0) return;
     const i = pick(e); if (i < 0) return;
     e.preventDefault();
     grab.i = i; grab.id = e.pointerId; grab.moved = 0; grab.x0 = e.clientX; grab.y0 = e.clientY; grab.t0 = performance.now();
@@ -225,6 +241,7 @@ export function flexy(container, { href, src, label = "3D prints on MakerWorld" 
     held = false; go();
   });
   const release = (e) => {
+    if (turn.id >= 0 && e.pointerId === turn.id) { turn.id = -1; container.style.cursor = ""; return; }
     if (grab.i < 0 || e.pointerId !== grab.id) return;
     const click = e.type === "pointerup" && grab.moved < 6 && performance.now() - grab.t0 < 350;
     grab.i = -1; container.style.cursor = e.pointerType === "mouse" ? "grab" : ""; container.classList.remove("is-holding");
