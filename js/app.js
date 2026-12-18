@@ -1,10 +1,10 @@
-import { grainient } from "./grainient.js?v=202612181146";
-import { optionWheel } from "./wheel.js?v=202612181146";
-import { waves } from "./lines.js?v=202612181146";
-import { liquidChrome } from "./chrome.js?v=202612181146";
-import { filmGrain } from "./grain.js?v=202612181146";
-import { drum } from "./drum.js?v=202612181146";
-import { metallicPaint } from "./metallic.js?v=202612181146";
+import { grainient } from "./grainient.js?v=202612181156";
+import { optionWheel } from "./wheel.js?v=202612181156";
+import { liquidChrome } from "./chrome.js?v=202612181156";
+import { filmGrain } from "./grain.js?v=202612181156";
+import { drum } from "./drum.js?v=202612181156";
+import { metallicPaint } from "./metallic.js?v=202612181156";
+import { vinyl } from "./vinyl.js?v=202612181156";
 
 const root = document.documentElement;
 const still = root.classList.contains("still");
@@ -54,7 +54,7 @@ function paintCards() {}   // (the chrome cards used to take the day's colour; t
 new IntersectionObserver((es, obs) => {
   if (!es.some((e) => e.isIntersecting)) return;
   obs.disconnect();
-  import("./pouch.js?v=202612181146").then(({ mountPouches }) => mountPouches({
+  import("./pouch.js?v=202612181156").then(({ mountPouches }) => mountPouches({
     cards, projects: PROJECTS, still,
     // in the carousel only the card at the front can be torn open
     tearAllowed: (a) => !drumFx || a.classList.contains("is-front"),
@@ -128,6 +128,15 @@ wall.addEventListener("pointerdown", (e) => { if (lit && !e.target.closest(".car
 
 // ---------------- elsewhere: one screen each, the whole screen is the link ----------------
 const bands = ELSEWHERE.map((e) => {
+  // soundcloud: the screen holds one chrome record, and the record is the link
+  if (e.id === "soundcloud") {
+    const s = document.createElement("section");
+    s.className = "band band--soundcloud"; s.id = e.id; s.setAttribute("aria-label", "Music on SoundCloud");
+    s.innerHTML = `<div class="band__bg" aria-hidden="true"></div>`;
+    main.append(s);
+    vinyl(s, { href: e.href });
+    return s;
+  }
   const a = document.createElement("a");
   a.className = "band band--" + e.id; a.id = e.id; a.href = e.href; a.target = "_blank"; a.rel = "noopener";
   a.innerHTML = `<div class="band__bg" aria-hidden="true"></div><span class="band__line">find me on ${e.name.toLowerCase()}</span>`;
@@ -135,7 +144,7 @@ const bands = ELSEWHERE.map((e) => {
   return a;
 });
 const BAND_FX = {
-  soundcloud: (el) => waves(el, { dpr: touch ? 1.5 : undefined, lineColor: "#f2f2f0", backgroundColor: "#141517", opacity: 0.5, speed: still ? 0 : 1, intro: !still, paused: still }),
+  soundcloud: () => null,
   makerworld: (el) => liquidChrome(el, { maxDevicePixelRatio: touch ? 1 : 2, color: "#7d8088", exposure: 0.6, speed: still ? 0 : 0.2, intro: !still }),
 };
 const bandFx = {};
@@ -414,7 +423,6 @@ function calm(on) {
   if (on === calmed) return;
   calmed = on;
   field?.set(on ? { speed: 0, grainAnimated: false } : { speed: 1, grainAnimated: true });
-  bandFx.soundcloud?.set({ paused: on || still });
   bandFx.makerworld?.set({ speed: on || still ? 0 : 0.2 });
   logoFx?.set({ paused: on });
 }

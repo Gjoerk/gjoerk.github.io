@@ -203,6 +203,31 @@ html.ready .mood-wrap, html.ready .clock { opacity: 1; }
 .band:focus-visible { outline-offset: -6px; }
 .band--makerworld .band__line { text-shadow: 0 0 14px rgba(20, 21, 23, .9), 0 0 4px rgba(20, 21, 23, .8), 0 1px 30px rgba(20, 21, 23, .7); }
 
+/* soundcloud: one chrome record from straight above, in the middle; hover spins it, drag throws it, click opens */
+.band--soundcloud { cursor: default; background: radial-gradient(60% 60% at 50% 50%, #222327 0%, #18191c 60%, var(--g0) 100%); }
+.vinyl { position: relative; display: block; width: min(64vmin, 620px); aspect-ratio: 1; border-radius: 50%; cursor: grab; touch-action: pan-y;
+  -webkit-tap-highlight-color: transparent; -webkit-user-select: none; user-select: none; }
+.vinyl.is-dragging { cursor: grabbing; }
+.vinyl:focus-visible { outline-offset: 10px; }
+.vinyl__disc { position: absolute; inset: 0; border-radius: 50%; overflow: hidden;
+  /* the grooves (fine rings), the quiet gaps between songs, and the light on them: a bow-tie of two bright
+     wedges facing each other, as a record shows under one lamp — it doesn't turn with the record */
+  background:
+    radial-gradient(circle, transparent 0 51.2%, rgba(255,255,255,.18) 51.4% 51.9%, transparent 52.1% 63.6%, rgba(255,255,255,.14) 63.8% 64.2%, transparent 64.4% 77.4%, rgba(255,255,255,.12) 77.6% 78%, transparent 78.2%),
+    repeating-radial-gradient(circle, rgba(0,0,0,0) 0 .9px, rgba(0,0,0,.12) 1.2px 1.6px),
+    conic-gradient(from calc(-28deg + var(--sheen, 0deg)), #2c2e32, #8f939b 6%, #f4f6fa 11%, #9da1a9 16%, #3a3c41 24%, #232428 34%, #4b4e55 42%, #2c2e32 50%, #8f939b 56%, #e9ecf2 61%, #9da1a9 66%, #3a3c41 74%, #232428 84%, #4b4e55 92%, #2c2e32);
+  box-shadow: 0 50px 90px rgba(0,0,0,.5), 0 0 0 1px rgba(255,255,255,.1), inset 0 0 0 2px rgba(255,255,255,.16), inset 0 0 0 5px rgba(0,0,0,.35), inset 0 0 80px rgba(0,0,0,.45); }
+.vinyl__spin { position: absolute; inset: 0; will-change: transform; }
+.vinyl__dust { position: absolute; inset: 0; width: 100%; height: 100%; fill: rgba(255,255,255,.55); stroke: rgba(255,255,255,.16); stroke-width: .12; }
+.vinyl__dust path { fill: none; }
+.vinyl__label { position: absolute; inset: 32%; border-radius: 50%; background: radial-gradient(circle, #e9ecf2 0 2.2%, #6b6e75 2.6%, #141517 3.4%, #1a1b1f 40%, #141517 100%);
+  box-shadow: 0 0 0 1px rgba(255,255,255,.08), inset 0 0 18px rgba(0,0,0,.6); }
+.vinyl__label svg { display: block; width: 100%; height: 100%; }
+.vinyl__label text { fill: #9a9ea6; font: 500 6px Geist, sans-serif; letter-spacing: .3em; text-transform: uppercase; }
+.vinyl__label .vinyl__name { fill: var(--ink); font: 300 15px Geist, sans-serif; letter-spacing: -.04em; text-transform: none; }
+.vinyl__label .vinyl__side { fill: #8e8e8a; font-size: 4.2px; letter-spacing: .22em; }
+@media (max-width: 760px) { .vinyl { width: 82vw; } }
+
 /* ---------------- the cards as a 3D carousel (phones always, desktop via the toggle) ---------------- */
 .cards.is-drum { display: block; position: relative; width: 100%; height: min(80svh, calc(var(--drum-h, 400px) + 160px)); padding: 0; margin: 0; overflow: visible;
   touch-action: pan-y; cursor: grab; outline: none; -webkit-user-select: none; user-select: none; }
