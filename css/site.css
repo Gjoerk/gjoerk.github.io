@@ -168,23 +168,27 @@ html.ready .mood-wrap, html.ready .clock { opacity: 1; }
   background: linear-gradient(165deg, #e9eaed, #c9ccd2 55%, #dfe1e5); color: #1d2038; font-size: 13px; line-height: 1.2; transition: opacity .4s var(--ease); }
 .card__ph b { font-size: clamp(18px, 1.6vw, 26px); font-weight: 800; letter-spacing: -.03em; line-height: 1; }
 .card.is-sealed .card__ph { opacity: 0; pointer-events: none; }
-/* a highlighted pack (hovered, picked in the list, or at the front of the carousel) has a soft silver shine behind it */
-.card__shine { position: absolute; inset: -20% -30%; z-index: 0; pointer-events: none; opacity: 0; transform: scale(.82);
-  background: radial-gradient(closest-side, rgba(236, 240, 247, .34), rgba(196, 204, 218, .13) 46%, transparent 74%);
-  transition: opacity .5s ease, transform .7s cubic-bezier(.2, .7, .2, 1); }
-.card__shine::before { content: ""; position: absolute; inset: 0; border-radius: 50%;
-  background: repeating-conic-gradient(from 0deg, rgba(255, 255, 255, .13) 0deg 3deg, transparent 3deg 20deg, rgba(255, 255, 255, .06) 20deg 22deg, transparent 22deg 36deg);
-  -webkit-mask: radial-gradient(closest-side, #000 18%, transparent 74%); mask: radial-gradient(closest-side, #000 18%, transparent 74%);
-  animation: shine-turn 40s linear infinite paused; }
-@keyframes shine-turn { to { transform: rotate(1turn); } }
-.card.lit .card__shine, .cards.is-drum .card.is-front .card__shine { opacity: 1; transform: none; }
-.card.lit .card__shine::before, .cards.is-drum .card.is-front .card__shine::before { animation-play-state: running; }
+/* a highlighted pack (hovered, picked in the list, or at the front of the carousel) glows: light from behind it
+   hugs its outline (a backlight) and blooms out softly into the graphite — no rays, nothing drawn */
+.card__shine { position: absolute; inset: 0; z-index: 0; pointer-events: none; opacity: 0; mix-blend-mode: screen;
+  transition: opacity .6s ease; }
+.card__shine::before { content: ""; position: absolute; inset: 3% 4% 5%; border-radius: 7% / 5%;
+  background: radial-gradient(110% 85% at 50% 32%, rgba(242, 246, 255, .66), rgba(205, 215, 234, .3) 55%, rgba(180, 192, 216, .12) 85%);
+  filter: blur(34px); transform: scale(.94); transition: transform .8s cubic-bezier(.2, .7, .2, 1); }
+.card__shine::after { content: ""; position: absolute; inset: -26% -40%; border-radius: 50%;
+  background: radial-gradient(closest-side, rgba(214, 224, 242, .24), rgba(186, 198, 222, .1) 45%, rgba(170, 182, 210, .03) 70%, transparent);
+  animation: shine-breathe 5.5s ease-in-out infinite paused; }
+@keyframes shine-breathe { 0%, 100% { opacity: .75; transform: scale(.97); } 50% { opacity: 1; transform: scale(1.03); } }
+.card.lit .card__shine, .cards.is-drum .card.is-front .card__shine { opacity: 1; }
+.card.lit .card__shine::before, .cards.is-drum .card.is-front .card__shine::before { transform: scale(1.04); }
+.card.lit .card__shine::after, .cards.is-drum .card.is-front .card__shine::after { animation-play-state: running; }
 @media (hover: hover) {
-  .cards:not(.is-drum) .card:not(.dragging):hover .card__shine { opacity: 1; transform: none; }
-  .cards:not(.is-drum) .card:not(.dragging):hover .card__shine::before { animation-play-state: running; }
+  .cards:not(.is-drum) .card:not(.dragging):hover .card__shine { opacity: 1; }
+  .cards:not(.is-drum) .card:not(.dragging):hover .card__shine::before { transform: scale(1.04); }
+  .cards:not(.is-drum) .card:not(.dragging):hover .card__shine::after { animation-play-state: running; }
 }
 .card.is-opening .card__shine { opacity: 0; transition-duration: .2s; }
-@media (prefers-reduced-motion: reduce) { .card__shine::before { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .card__shine::after { animation: none; } }
 /* picked from the wheel: lifted, a glow of the day's colour on the floor; the rest step back */
 .card.lit { transform: translateY(-8px) scale(1.04); z-index: 3; }
 .card.lit .card__shadow { background: radial-gradient(closest-side, color-mix(in srgb, var(--mood) 75%, transparent), transparent); transform: scaleX(1.15); }

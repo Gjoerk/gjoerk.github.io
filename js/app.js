@@ -1,10 +1,10 @@
-import { grainient } from "./grainient.js?v=202612181048";
-import { optionWheel } from "./wheel.js?v=202612181048";
-import { waves } from "./lines.js?v=202612181048";
-import { liquidChrome } from "./chrome.js?v=202612181048";
-import { filmGrain } from "./grain.js?v=202612181048";
-import { drum } from "./drum.js?v=202612181048";
-import { metallicPaint } from "./metallic.js?v=202612181048";
+import { grainient } from "./grainient.js?v=202612181138";
+import { optionWheel } from "./wheel.js?v=202612181138";
+import { waves } from "./lines.js?v=202612181138";
+import { liquidChrome } from "./chrome.js?v=202612181138";
+import { filmGrain } from "./grain.js?v=202612181138";
+import { drum } from "./drum.js?v=202612181138";
+import { metallicPaint } from "./metallic.js?v=202612181138";
 
 const root = document.documentElement;
 const still = root.classList.contains("still");
@@ -54,7 +54,7 @@ function paintCards() {}   // (the chrome cards used to take the day's colour; t
 new IntersectionObserver((es, obs) => {
   if (!es.some((e) => e.isIntersecting)) return;
   obs.disconnect();
-  import("./pouch.js?v=202612181048").then(({ mountPouches }) => mountPouches({
+  import("./pouch.js?v=202612181138").then(({ mountPouches }) => mountPouches({
     cards, projects: PROJECTS, still,
     // in the carousel only the card at the front can be torn open
     tearAllowed: (a) => !drumFx || a.classList.contains("is-front"),
