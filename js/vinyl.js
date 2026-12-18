@@ -1,7 +1,7 @@
 // The SoundCloud screen: one chrome record seen from straight above, alone in the middle.
 // Hover and it spins up to 33⅓; grab it and drag round to spin it faster, or the other way; a click
 // (without dragging) opens SoundCloud. The grooves and the light on them stay put (that's how a record
-// looks spinning); the label, its lettering and a few specks of dust turn.
+// looks spinning); the label and its lettering turn.
 //
 // vinyl(container, { href, label }) → { destroy() }
 
@@ -15,15 +15,9 @@ export function vinyl(container, { href, label = "swrz · soundcloud · swrz · 
   a.innerHTML = `
     <span class="vinyl__disc" aria-hidden="true">
       <span class="vinyl__spin">
-        <svg class="vinyl__dust" viewBox="0 0 100 100">
-          <circle cx="71" cy="30" r=".28"/><circle cx="24" cy="62" r=".22"/><circle cx="58" cy="84" r=".3"/><circle cx="17" cy="38" r=".18"/><circle cx="85" cy="61" r=".2"/>
-          <path d="M33 18 a37 37 0 0 1 9 -3.2" /><path d="M80 74 a38 38 0 0 1 -6 6.5" />
-        </svg>
         <span class="vinyl__label">
           <svg viewBox="0 0 100 100"><defs><path id="vinylText" d="M50 50 m-37 0 a37 37 0 1 1 74 0 a37 37 0 1 1 -74 0"/></defs>
             <text><textPath href="#vinylText" textLength="230">${label}</textPath></text>
-            <text class="vinyl__name" x="50" y="44" text-anchor="middle">swrz</text>
-            <text class="vinyl__side" x="50" y="64" text-anchor="middle">side a · 33⅓</text>
           </svg>
         </span>
       </span>
