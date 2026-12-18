@@ -141,25 +141,33 @@ html.ready .mood-wrap, html.ready .clock { opacity: 1; }
 @keyframes sky-twinkle { 50% { opacity: 1; } }
 .copy { position: relative; z-index: 2; margin: -56px 0 0; height: 56px; display: grid; place-items: center; color: var(--ink-3); font-size: 13px; pointer-events: none; }
 
-/* ---------------- projects: one screen of reflective cards ---------------- */
+/* ---------------- projects: one screen of vacuum-sealed chrome sachets ---------------- */
+/* a clean graphite room: one soft lift of light behind the cards, darker toward the edges */
 .wall { position: relative; height: 100svh; min-height: 520px; display: grid; align-content: center; justify-items: center; overflow: hidden;
-  padding: 56px clamp(24px, 4vw, 72px) 56px calc(var(--nav-w) + clamp(12px, 2vw, 40px)); }
-.rays { position: absolute; inset: 0; z-index: 0; pointer-events: none; }
-.cards { position: relative; z-index: 1; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(18px, 2.2vw, 36px); width: min(100%, calc((100svh - 190px) / 2 * 1.586 * 3 + 72px)); margin: 0 auto; }
-.card { --rc-width: 100%; --rc-height: auto; display: block; aspect-ratio: 1.586; color: var(--ink); cursor: grab; touch-action: pan-y; transition: transform .5s var(--spring), opacity .4s var(--ease), filter .4s var(--ease); position: relative; z-index: 1; }
-.card .reflective-card__body { transition: box-shadow .5s var(--ease); }
-.card .reflective-card__content { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: space-between; }
-.card .reflective-card__status { margin-left: 0; color: var(--rc-muted); font-size: clamp(12px, .85vw, 14px); }
-.card .reflective-card__identity { margin: 0; display: flex; flex-direction: column; gap: 2px; }
-.card .reflective-card__name { font-size: clamp(19px, 1.6vw, 28px); }
-.card .reflective-card__value { font-size: clamp(11px, .8vw, 13px); color: var(--rc-muted); }
-/* picked from the wheel: bigger and glowing in its colour, the rest step back */
-.card.lit { transform: scale(1.09); z-index: 3; }
-.card.lit .reflective-card__body { box-shadow: 0 0 0 1px var(--mood), 0 0 28px 2px color-mix(in srgb, var(--mood) 55%, transparent), 0 30px 60px -24px rgba(0, 0, 0, .9); }
-.card.back { opacity: .5; filter: saturate(.6); }
-@media (hover: hover) { .card:not(.lit):not(.dragging):hover { transform: translateY(-3px); } }
+  padding: 56px clamp(24px, 4vw, 72px) 56px calc(var(--nav-w) + clamp(12px, 2vw, 40px));
+  background: radial-gradient(70% 60% at 55% 45%, #24252a 0%, #1c1d21 55%, #161719 100%); }
+/* the grid: three pouches across, two rows, sized so both rows fit the screen (5:7, like the pouch) */
+.cards { --ph: min(calc((100svh - 176px) / 2), 380px); --pw: calc(var(--ph) * 5 / 7);
+  position: relative; z-index: 1; display: grid; grid-template-columns: repeat(3, var(--pw)); justify-content: center; gap: 28px clamp(28px, 3.4vw, 64px); margin: 0 auto; }
+.card { position: relative; z-index: 1; display: block; width: var(--pw); aspect-ratio: 5 / 7; color: #1d2038; cursor: pointer; touch-action: pan-y;
+  -webkit-tap-highlight-color: transparent; transition: transform .5s var(--spring), opacity .4s var(--ease), filter .4s var(--ease); }
+/* the rendered pouch: its canvas reaches above the card, so the torn strip has room to fly */
+.pouch-canvas { position: absolute; left: 0; top: calc(-100% * 170 / 476); width: 100%; height: calc(100% * 646 / 476); display: block; pointer-events: none; z-index: 1; }
+/* soft contact shadow on the floor (cheaper than a filter on the canvas) */
+.card__shadow { position: absolute; left: 8%; right: 8%; bottom: -5%; height: 12%; z-index: 0; border-radius: 50%;
+  background: radial-gradient(closest-side, rgba(0, 0, 0, .55), rgba(0, 0, 0, 0)); filter: blur(6px); transition: background .4s var(--ease), transform .5s var(--spring); }
+/* until its pouch is rendered: a plain silver placeholder with the name */
+.card__ph { position: absolute; inset: 6.4% 6.5%; z-index: 0; display: flex; flex-direction: column; gap: 4px; padding: 22% 13% 0; border-radius: 4.5% / 3.2%;
+  background: linear-gradient(165deg, #e9eaed, #c9ccd2 55%, #dfe1e5); color: #1d2038; font-size: 13px; line-height: 1.2; transition: opacity .4s var(--ease); }
+.card__ph b { font-size: clamp(18px, 1.6vw, 26px); font-weight: 800; letter-spacing: -.03em; line-height: 1; }
+.card.is-sealed .card__ph { opacity: 0; pointer-events: none; }
+/* picked from the wheel: lifted, a glow of the day's colour on the floor; the rest step back */
+.card.lit { transform: translateY(-8px) scale(1.04); z-index: 3; }
+.card.lit .card__shadow { background: radial-gradient(closest-side, color-mix(in srgb, var(--mood) 75%, transparent), transparent); transform: scaleX(1.15); }
+.card.back { opacity: .45; filter: saturate(.7); }
+@media (hover: hover) { .card:not(.lit):not(.dragging):hover { transform: translateY(-4px); } .card:not(.lit):not(.dragging):hover .card__shadow { transform: scale(.94); } }
 .card.dragging { z-index: 10; cursor: grabbing; transition: none; }
-.card.dragging .reflective-card__body { box-shadow: 0 30px 60px -20px rgba(0, 0, 0, .9); }
+.card.is-tearing, .card.is-opening { z-index: 12; cursor: grabbing; }
 /* ---------------- elsewhere: soundcloud, makerworld ---------------- */
 .band { position: relative; display: grid; place-items: center; height: 100svh; min-height: 480px; overflow: hidden; background: var(--g0); color: var(--ink); cursor: pointer; isolation: isolate; }
 .band__bg { position: absolute; inset: 0; z-index: -1; }
@@ -175,19 +183,12 @@ html.ready .mood-wrap, html.ready .clock { opacity: 1; }
   margin: calc(var(--drum-h) / -2) 0 0 calc(var(--drum-w) / -2); transition: none;
   -webkit-backface-visibility: hidden; backface-visibility: hidden; touch-action: pan-y; cursor: inherit; scroll-snap-align: none; }
 .cards.is-drum .card { will-change: transform; }
-/* on the drum each card is one flat layer: no nested 3D (the tilt), no rounded clipping mask around the WebGL
-   (its shader draws the rounded corners itself), no big blurred shadow */
-.cards.is-drum .reflective-card { perspective: none; }
-.cards.is-drum .reflective-card__body { transform: none !important; opacity: 1 !important; will-change: auto; overflow: visible; isolation: auto; background: transparent; box-shadow: none; }
-/* the far side of the drum is dimmed anyway: a plain chrome face instead of live WebGL */
-.cards.is-drum .card.is-far .reflective-card__canvas { visibility: hidden; }
 /* switching layouts: a fade out and back in */
 .cards { transition: opacity .35s var(--ease), scale .45s var(--ease); }
 .cards.is-hidden { opacity: 0; scale: .985; transition-duration: .18s; }
-.cards.is-drum .card.is-far .reflective-card__body { background: linear-gradient(135deg, #5d6066, #2c2e33 45%, #8a8d94 70%, #3a3c41); }
-.drum__shade { position: absolute; inset: 0; z-index: 5; border-radius: 22px; background: #141517; opacity: 0; pointer-events: none; will-change: opacity; }
+.drum__shade { position: absolute; inset: 6.4% 6.5%; z-index: 5; border-radius: 4.5% / 3.2%;   /* the pouch fills ~87% of its card box */ background: #141517; opacity: 0; pointer-events: none; will-change: opacity; }
 .cards.is-drum .card.lit, .cards.is-drum .card:hover { transform: none; }
-.cards.is-drum .card .reflective-card__name { font-size: clamp(22px, 2vw, 28px); }
+.cards.is-drum .card__shadow { display: none; }
 /* desktop: grid / carousel switch, top right of the section */
 .view-toggle { position: absolute; z-index: 2; top: var(--edge); right: var(--edge); display: flex; padding: 3px; border-radius: 999px; background: rgba(255, 255, 255, .04); box-shadow: inset 0 0 0 1px var(--hair); }
 .view-toggle button { display: grid; place-items: center; width: 38px; height: 32px; padding: 0; border: 0; border-radius: 999px; background: transparent; color: var(--ink-3); cursor: pointer; transition: color .2s, background-color .3s var(--ease), box-shadow .3s var(--ease); }
@@ -204,9 +205,7 @@ html.ready .mood-wrap, html.ready .clock { opacity: 1; }
   .cards { display: flex; gap: 14px; width: 100%; overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x mandatory; padding: 24px calc((100% - 72vw) / 2); scrollbar-width: none; -webkit-overflow-scrolling: touch; }
   .cards::-webkit-scrollbar { display: none; }
   /* a swipe that starts on a card moves the carousel (sideways) or the page (up and down) */
-  .card { flex: 0 0 72vw; aspect-ratio: .66; scroll-snap-align: center; scroll-snap-stop: always; cursor: pointer; touch-action: pan-x pan-y; }
-  .card .reflective-card__name { font-size: 26px; }
-  .card .reflective-card__status { font-size: 13px; }
+  .card { flex: 0 0 72vw; width: auto; aspect-ratio: 5 / 7; scroll-snap-align: center; scroll-snap-stop: always; cursor: pointer; touch-action: pan-x pan-y; }
   .card.lit { transform: scale(1.03); }
   /* the wheel folds into seven dots on the left edge; touching them opens it */
   .nav { width: 34px; height: 60vh; }

@@ -1,12 +1,10 @@
-import { grainient } from "./grainient.js?v=202612121344";
-import { optionWheel } from "./wheel.js?v=202612121344";
-import { reflectiveCard } from "./reflective.js?v=202612121344";
-import { beams } from "./beams.js?v=202612121344";
-import { waves } from "./lines.js?v=202612121344";
-import { liquidChrome } from "./chrome.js?v=202612121344";
-import { filmGrain } from "./grain.js?v=202612121344";
-import { drum } from "./drum.js?v=202612121344";
-import { metallicPaint } from "./metallic.js?v=202612121344";
+import { grainient } from "./grainient.js?v=202612180910";
+import { optionWheel } from "./wheel.js?v=202612180910";
+import { waves } from "./lines.js?v=202612180910";
+import { liquidChrome } from "./chrome.js?v=202612180910";
+import { filmGrain } from "./grain.js?v=202612180910";
+import { drum } from "./drum.js?v=202612180910";
+import { metallicPaint } from "./metallic.js?v=202612180910";
 
 const root = document.documentElement;
 const still = root.classList.contains("still");
@@ -17,12 +15,12 @@ const A = { flare: "#ff2d6f", ember: "#ff5a1f", solar: "#ffd60a", volt: "#c6ff1a
 
 // ---------------- content ----------------
 const PROJECTS = [
-  { id: "kingsfall", name: "Kingsfall", accent: A.solar, kind: "Strategy game · in progress", line: "Medieval real-time strategy with friends: gather, build, raise an army and protect your king.", href: "/kingsfall/", cta: "Play Kingsfall", pos: "40% 35%", keys: "rts medieval multiplayer browser game castle" },
-  { id: "deepstem", name: "DeepStem", accent: A.aqua, kind: "VST3 plug-in · free beta", line: "Splits any song into vocals, drums, bass and other, right inside your DAW.", href: "/deepstem/", cta: "Get DeepStem", pos: "50% 25%", keys: "music audio stems vocals daw windows mac plugin" },
-  { id: "tastecherry", name: "tastecherry", accent: A.flare, kind: "Web studio · open for work", line: "Websites with taste, at fixed prices. AI builds the first draft; I do the part it can't.", href: "/tastecherry/", cta: "Visit tastecherry", pos: "50% 30%", keys: "website design studio hire" },
-  { id: "chess", name: "Chess Companion", accent: A.violet, on: "#fff", kind: "Web app", line: "Grade your games move by move, solve rated puzzles and drill your openings.", href: "/chess/", cta: "Open Chess Companion", pos: "50% 40%", keys: "chess puzzles openings analysis" },
-  { id: "nyon", name: "nyon.space", accent: A.volt, kind: "Arcade game", line: "Neon Core: turn your shield around the core and hold off anomalies, swarms and bosses.", href: "https://nyon.space", cta: "Play nyon.space", pos: "50% 45%", ext: true, keys: "neon core arcade shield game" },
-  { id: "minecrawler", name: "Minecrawler", accent: A.ember, kind: "Browser game", line: "A roguelike Minesweeper: ten floors of mines, items and relics, in a Windows 95 window.", href: "/minecrawler/", cta: "Play Minecrawler", pos: "50% 40%", keys: "minesweeper roguelike windows 95 game" },
+  { id: "kingsfall", print: { name: ["Kingsfall."], nameSize: 36, sub: ["medieval real-time", "strategy game"], claim: "in progress", spec: ["multiplayer", "in the browser"], fine: ["gather, build, raise an army and", "protect your king. play with friends."] }, name: "Kingsfall", accent: A.solar, kind: "Strategy game · in progress", line: "Medieval real-time strategy with friends: gather, build, raise an army and protect your king.", href: "/kingsfall/", cta: "Play Kingsfall", pos: "40% 35%", keys: "rts medieval multiplayer browser game castle" },
+  { id: "deepstem", print: { name: ["DeepStem."], nameSize: 36, sub: ["vst3 plug-in", "stem splitter"], claim: "free beta", spec: ["vocals · drums", "bass · other"], fine: ["splits any song into four stems,", "right inside your daw."] }, name: "DeepStem", accent: A.aqua, kind: "VST3 plug-in · free beta", line: "Splits any song into vocals, drums, bass and other, right inside your DAW.", href: "/deepstem/", cta: "Get DeepStem", pos: "50% 25%", keys: "music audio stems vocals daw windows mac plugin" },
+  { id: "tastecherry", print: { name: ["tastecherry."], nameSize: 34, sub: ["web studio", "websites with taste"], claim: "open for work", spec: ["fixed prices", "design · build · launch"], fine: ["ai builds the first draft;", "i do the part it can't."] }, name: "tastecherry", accent: A.flare, kind: "Web studio · open for work", line: "Websites with taste, at fixed prices. AI builds the first draft; I do the part it can't.", href: "/tastecherry/", cta: "Visit tastecherry", pos: "50% 30%", keys: "website design studio hire" },
+  { id: "chess", print: { name: ["Chess", "Companion."], nameSize: 26, sub: ["web app", "for chess players"], claim: "free to use", spec: ["analysis · puzzles", "openings"], fine: ["grade your games move by move,", "solve rated puzzles, drill openings."] }, name: "Chess Companion", accent: A.violet, on: "#fff", kind: "Web app", line: "Grade your games move by move, solve rated puzzles and drill your openings.", href: "/chess/", cta: "Open Chess Companion", pos: "50% 40%", keys: "chess puzzles openings analysis" },
+  { id: "nyon", print: { name: ["nyon.space"], nameSize: 34, sub: ["arcade game", "neon core"], claim: "play free", spec: ["shield · core", "swarms · bosses"], fine: ["turn your shield around the core", "and hold off what comes."] }, name: "nyon.space", accent: A.volt, kind: "Arcade game", line: "Neon Core: turn your shield around the core and hold off anomalies, swarms and bosses.", href: "https://nyon.space", cta: "Play nyon.space", pos: "50% 45%", ext: true, keys: "neon core arcade shield game" },
+  { id: "minecrawler", print: { name: ["Minecrawler."], nameSize: 33, sub: ["roguelike", "minesweeper"], claim: "browser game", spec: ["ten floors", "items · relics"], fine: ["mines, items and relics,", "in a windows 95 window."] }, name: "Minecrawler", accent: A.ember, kind: "Browser game", line: "A roguelike Minesweeper: ten floors of mines, items and relics, in a Windows 95 window.", href: "/minecrawler/", cta: "Play Minecrawler", pos: "50% 40%", keys: "minesweeper roguelike windows 95 game" },
 ];
 const ELSEWHERE = [
   { id: "soundcloud", name: "SoundCloud", accent: A.ember, kind: "Music", href: "https://soundcloud.com/swrz", ext: true, keys: "music swrz songs" },
@@ -31,11 +29,11 @@ const ELSEWHERE = [
 const ARROW = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>';
 const OUT = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7M8.5 7H17v8.5"/></svg>';
 
-// ---------------- projects: one screen, one reflective card each ----------------
+// ---------------- projects: one screen, one vacuum-sealed chrome sachet each ----------------
 const main = document.querySelector("main");
 const wall = document.createElement("section");
 wall.className = "wall"; wall.id = "projects"; wall.setAttribute("aria-label", "Projects");
-wall.innerHTML = `<div class="rays" id="beams" aria-hidden="true"></div><div class="view-toggle" role="group" aria-label="Card layout"><button type="button" data-view="grid" aria-label="Grid" title="Grid"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="2.5" y="2.5" width="6.5" height="6.5" rx="1.6"/><rect x="11" y="2.5" width="6.5" height="6.5" rx="1.6"/><rect x="2.5" y="11" width="6.5" height="6.5" rx="1.6"/><rect x="11" y="11" width="6.5" height="6.5" rx="1.6"/></svg></button><button type="button" data-view="drum" aria-label="Carousel" title="Carousel"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="6.5" y="3" width="7" height="14" rx="1.6"/><path d="M4 5.2 1.8 6v8l2.2.8M16 5.2l2.2.8v8l-2.2.8"/></svg></button></div><div class="cards" id="cards" tabindex="-1"></div>`;
+wall.innerHTML = `<div class="view-toggle" role="group" aria-label="Card layout"><button type="button" data-view="grid" aria-label="Grid" title="Grid"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="2.5" y="2.5" width="6.5" height="6.5" rx="1.6"/><rect x="11" y="2.5" width="6.5" height="6.5" rx="1.6"/><rect x="2.5" y="11" width="6.5" height="6.5" rx="1.6"/><rect x="11" y="11" width="6.5" height="6.5" rx="1.6"/></svg></button><button type="button" data-view="drum" aria-label="Carousel" title="Carousel"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="6.5" y="3" width="7" height="14" rx="1.6"/><path d="M4 5.2 1.8 6v8l2.2.8M16 5.2l2.2.8v8l-2.2.8"/></svg></button></div><div class="cards" id="cards" tabindex="-1"></div>`;
 main.append(wall);
 const cardsEl = wall.querySelector("#cards");
 PROJECTS.forEach((p) => {
@@ -43,44 +41,25 @@ PROJECTS.forEach((p) => {
   a.className = "card"; a.id = "card-" + p.id; a.href = p.href; a.dataset.id = p.id;
   if (p.ext) { a.target = "_blank"; a.rel = "noopener"; }
   a.setAttribute("aria-label", `${p.name}, ${p.kind}`);
-  const url = p.ext ? p.href.replace(/^https?:\/\//, "") : "gabrielschwarz.com/" + p.href.replace(/^\//, "").replace(/\/$/, "");
-  a.innerHTML = `<div class="reflective-card__body">
-      <canvas class="reflective-card__canvas" aria-hidden="true"></canvas>
-      <div class="reflective-card__content">
-        <div class="reflective-card__header"><span class="reflective-card__status">${p.kind}</span></div>
-        <div class="reflective-card__identity"><h3 class="reflective-card__name">${p.name}</h3><span class="reflective-card__value">${url}</span></div>
-      </div>
-      <span class="reflective-card__rim"></span>
-    </div>`;
+  // until its pouch is ready the card shows a plain silver placeholder with the name
+  a.innerHTML = `<span class="card__ph" aria-hidden="true"><b>${p.print.name.join(" ")}</b>${p.print.sub.join(" ")}</span><span class="card__shadow" aria-hidden="true"></span>`;
   cardsEl.append(a);
 });
 const cards = [...cardsEl.children];
 // the cards start (and play their arrival) when the section comes into view
-let cardFx = [], beamsFx = null, drumFx = null, front = null;
-// bright chrome; a card takes the day's colour while it's under the mouse or picked (phone: the one in the middle)
-const CHROME = "#eef0f4";
+let pouchFx = null, beamsFx = null, drumFx = null, front = null;
 let hovered = null;
-function paintCards() {
-  if (!cardFx.length) return;
-  // carousel: the card at the front is always coloured (and the one under the mouse); grid: hovered or picked
-  const on = drumFx ? [front || cardsEl.firstElementChild.dataset.id, hovered] : [hovered, lit];
-  PROJECTS.forEach((p, k) => {
-    const want = on.includes(p.id) ? A[mood] : CHROME, card = cards[k];
-    if (card.dataset.tint === want) return;
-    card.dataset.tint = want;
-    cardFx[k]?.tint(want);
-  });
-}
+function paintCards() {}   // (the chrome cards used to take the day's colour; the pouches keep their print)
+// the pouches (and three.js) load when the section is about to come into view
 new IntersectionObserver((es, obs) => {
   if (!es.some((e) => e.isIntersecting)) return;
   obs.disconnect();
-  // the screenshot only lives in the metal, as its reflection
-  cardFx = cards.map((c, k) => { const img = new Image(); img.src = `/img/projects/${PROJECTS[k].id}.webp`; return reflectiveCard(c, { image: img, tint: CHROME, grayscale: 1, blurStrength: 5, roughness: 0.16, shine: 1.6, glare: 0.9, radius: 22, intro: !touch }); });
-  paintCards();
-  // soft light beams behind the cards, kept faint
-  beamsFx = beams(document.getElementById("beams"), { color: "#d9d9d4", beamWidth: 150, rotation: 28, speed: still ? 0 : 0.5, glow: 0.35, brightness: 0.9, fillLight: 0.15, grain: 0, opacity: 0.24, mouseInteraction: false, dpr: 1, quality: 0.5, intro: !still, paused: still });
-  addGrain(document.getElementById("beams"));
-}, { threshold: 0.2 }).observe(wall);
+  import("./pouch.js?v=202612180910").then(({ mountPouches }) => mountPouches({
+    cards, projects: PROJECTS, still,
+    // in the carousel only the card at the front can be torn open
+    tearAllowed: (a) => !drumFx || a.classList.contains("is-front"),
+  })).then((fx) => { pouchFx = fx; }).catch(() => cards.forEach((c) => c.classList.add("is-plain")));
+}, { rootMargin: "60% 0px" }).observe(wall);
 
 // reorder by dragging (mouse and pen): the card follows the pointer, the others make room.
 // The grid's slots are measured once when the drag starts (layout positions, so running
@@ -143,7 +122,6 @@ function highlight(id) {
   lit = id;
   cards.forEach((c) => { c.classList.toggle("lit", c.dataset.id === id); c.classList.toggle("back", !!id && c.dataset.id !== id); });
   const k = cards.findIndex((c) => c.dataset.id === id);
-  if (k >= 0) cardFx[PROJECTS.findIndex((p) => p.id === id)]?.glint(true);
   paintCards();
 }
 wall.addEventListener("pointerdown", (e) => { if (lit && !e.target.closest(".card.lit")) highlight(null); });
@@ -220,7 +198,6 @@ function setMood(next) {
   if (next === mood) return;
   mood = next;
   paintMood();
-  PROJECTS.forEach((p, k) => { if (cards[k].dataset.tint && cards[k].dataset.tint !== CHROME) delete cards[k].dataset.tint; });
   paintCards();
   if (!field) return;
   const from = field.colors, to = colourway(mood), t0 = performance.now();
@@ -563,8 +540,8 @@ function useDrum(on) {
     drumFx = drum(cardsEl, {
       cards: () => [...cardsEl.children],
       // phones: most of the width; desktop: the card is about 62% of the screen's height (bigger on big screens)
-      width: () => (phone.matches ? Math.min(innerWidth * 0.74, 340) : Math.min(600, innerHeight * 0.62 * 0.66, innerWidth * 0.28)),
-      aspect: 0.66, gap: phone.matches ? 14 : Math.round(Math.min(600, innerHeight * 0.41) * 0.1), tilt: phone.matches ? -9 : -7,
+      width: () => (phone.matches ? Math.min(innerWidth * 0.72, 340) : Math.min(560, innerHeight * 0.6 * (5 / 7), innerWidth * 0.28)),
+      aspect: 5 / 7, gap: phone.matches ? 14 : Math.round(Math.min(600, innerHeight * 0.41) * 0.1), tilt: phone.matches ? -9 : -7,
       perspective: phone.matches ? 1000 : Math.round(innerHeight * 1.9), momentum: 0.6, depthFade: 0.72, sensitivity: phone.matches ? 1.5 : 1,
       // desktop: scrolling over a card turns the carousel
       wheelTurn: !touch,
