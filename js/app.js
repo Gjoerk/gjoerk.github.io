@@ -1,10 +1,10 @@
-import { grainient } from "./grainient.js?v=202612180910";
-import { optionWheel } from "./wheel.js?v=202612180910";
-import { waves } from "./lines.js?v=202612180910";
-import { liquidChrome } from "./chrome.js?v=202612180910";
-import { filmGrain } from "./grain.js?v=202612180910";
-import { drum } from "./drum.js?v=202612180910";
-import { metallicPaint } from "./metallic.js?v=202612180910";
+import { grainient } from "./grainient.js?v=202612180931";
+import { optionWheel } from "./wheel.js?v=202612180931";
+import { waves } from "./lines.js?v=202612180931";
+import { liquidChrome } from "./chrome.js?v=202612180931";
+import { filmGrain } from "./grain.js?v=202612180931";
+import { drum } from "./drum.js?v=202612180931";
+import { metallicPaint } from "./metallic.js?v=202612180931";
 
 const root = document.documentElement;
 const still = root.classList.contains("still");
@@ -47,14 +47,14 @@ PROJECTS.forEach((p) => {
 });
 const cards = [...cardsEl.children];
 // the cards start (and play their arrival) when the section comes into view
-let pouchFx = null, beamsFx = null, drumFx = null, front = null;
+let pouchFx = null, drumFx = null, front = null;
 let hovered = null;
 function paintCards() {}   // (the chrome cards used to take the day's colour; the pouches keep their print)
 // the pouches (and three.js) load when the section is about to come into view
 new IntersectionObserver((es, obs) => {
   if (!es.some((e) => e.isIntersecting)) return;
   obs.disconnect();
-  import("./pouch.js?v=202612180910").then(({ mountPouches }) => mountPouches({
+  import("./pouch.js?v=202612180931").then(({ mountPouches }) => mountPouches({
     cards, projects: PROJECTS, still,
     // in the carousel only the card at the front can be torn open
     tearAllowed: (a) => !drumFx || a.classList.contains("is-front"),
@@ -414,7 +414,6 @@ function calm(on) {
   if (on === calmed) return;
   calmed = on;
   field?.set(on ? { speed: 0, grainAnimated: false } : { speed: 1, grainAnimated: true });
-  beamsFx?.set({ paused: on && !still ? true : still });
   bandFx.soundcloud?.set({ paused: on || still });
   bandFx.makerworld?.set({ speed: on || still ? 0 : 0.2 });
   logoFx?.set({ paused: on });
@@ -550,7 +549,7 @@ function useDrum(on) {
       // while it turns only the wheel follows; the colour moves to the new front card once the drum rests,
       // and the light beams and the logo hold still so the drum gets every frame
       onChange: (i, card) => { here = front = card.dataset.id; sync(); },
-      onMotion: (moving) => { if (!moving) paintCards(); if (!still) { beamsFx?.set({ paused: moving }); logoFx?.set({ paused: moving }); } },
+      onMotion: (moving) => { if (!moving) paintCards(); if (!still) logoFx?.set({ paused: moving }); },
     });
     const at = [...cardsEl.children].findIndex((c) => c.dataset.id === here);
     if (at > 0) drumFx.focus(at, true);
@@ -568,11 +567,11 @@ toggle.addEventListener("click", (e) => {
   if (still) return useDrum(wantsDrum());
   clearTimeout(fadeT);
   cardsEl.classList.add("is-hidden");
-  beamsFx?.set({ paused: true }); logoFx?.set({ paused: true });
+  logoFx?.set({ paused: true });
   fadeT = setTimeout(() => {
     useDrum(wantsDrum());
     // the cards redraw at their new size while still invisible; the fade-in itself is then only compositing
-    fadeT = setTimeout(() => { cardsEl.classList.remove("is-hidden"); beamsFx?.set({ paused: false }); logoFx?.set({ paused: false }); }, 320);
+    fadeT = setTimeout(() => { cardsEl.classList.remove("is-hidden"); logoFx?.set({ paused: false }); }, 320);
   }, 190);
 });
 let fadeT = 0;
