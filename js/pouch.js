@@ -36,6 +36,31 @@ function sdRoundRect(px, py, cx, cy, hw, hh, r) {
   const qx = Math.abs(px - cx) - hw + r, qy = Math.abs(py - cy) - hh + r;
   return Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(Math.max(qx, qy), 0) - r;
 }
+// air left under the vacuum film: a few soft, stretched pockets along the product and in the tray corners,
+// and a scatter of small round bubbles. Positions in pouch coordinates (x 0..1, y 0..H).
+const BUBBLES = (() => {
+  let s = 11; const r = () => (s = (s * 16807) % 2147483647) / 2147483647;
+  const out = [];
+  const pockets = [[0.27, 0.8, 0.05, 0.017, 1.3], [0.84, 0.47, 0.045, 0.014, 0.12], [0.62, 0.99, 0.05, 0.013, -0.05], [0.85, 0.2, 0.03, 0.012, 0.7], [0.89, 0.86, 0.013, 0.04, 0.05], [0.3, 0.6, 0.02, 0.012, 0.6]];
+  for (const [x, y, a, b, rot] of pockets) out.push({ x, y, a, b, rot, amp: 0.0024 + r() * 0.0012 });
+  const onText = (x, y) => (x < 0.62 && y > 0.22 && y < 0.56) || (x < 0.55 && y > 0.94);   // keep the print readable
+  for (let n = 0, tries = 0; n < 15 && tries < 200; tries++) {
+    const x = 0.13 + r() * 0.74, y = (0.13 + r() * 0.7) * H, rad = 0.005 + Math.pow(r(), 2) * 0.011;
+    if (onText(x, y)) continue;
+    n++;
+    out.push({ x, y, a: rad, b: rad * (0.85 + r() * 0.3), rot: r() * 3, amp: rad * 0.26 });
+  }
+  return out;
+})();
+function bubbles(X, Y) {
+  let h = 0;
+  for (const b of BUBBLES) {
+    const dx = X - b.x, dy = Y - b.y; if (Math.abs(dx) > 0.06 || Math.abs(dy) > 0.06) continue;
+    const c = Math.cos(b.rot), s = Math.sin(b.rot), u = (dx * c + dy * s) / b.a, v = (-dx * s + dy * c) / b.b, q = u * u + v * v;
+    if (q < 1) h = Math.max(h, b.amp * Math.pow(1 - q, 0.55));   // a dome with a crisp edge: its rim catches the light
+  }
+  return h;
+}
 // height in world units at (x, y) — x across 0..1, y down 0..1
 function height(x, y) {
   const X = x, Y = y * H;                       // isotropic coordinates
@@ -44,7 +69,8 @@ function height(x, y) {
   let h = 0;
   if (body > 0) {
     h += 0.026 * smooth(0, 0.2, body);
-    h += 0.0024 * fbm(X * 4.2, Y * 4.2, 3) * (0.45 + 0.55 * Math.exp(-body / 0.06));      // soft foil ripples, stronger near the seals
+    h += 0.0032 * fbm(X * 4.2, Y * 4.2, 3) * (0.45 + 0.55 * Math.exp(-body / 0.06));      // soft foil ripples, stronger near the seals
+    h -= 0.0011 * Math.abs(fbm(X * 9 + 4, Y * 13, 3));                                     // and fine crinkles where the vacuum pulled the foil
   } else {
     // seals: fine crimp ribs (top/bottom) and a dotted knurl (sides)
     const inTB = y < SEAL_TB || y > 1 - SEAL_TB;
@@ -71,13 +97,14 @@ function height(x, y) {
     h += 0.006 * Math.exp(p / 0.022);                                                    // the film tents down from its edge
   }
   if (t > 0) h += 0.0028 * fbm(lx * 6 + 3, ly * 16, 3) * Math.exp(-Math.abs(p) / 0.03);  // creases where the film pulls round it
-  if (t > 0 && p < 0) h += 0.0016 * Math.abs(fbm(Math.atan2(ly, lx) * 3.2, Math.hypot(lx, ly) * 2, 2)) * Math.exp(p / 0.07); // a few radiating folds in the tray film
+  if (t > 0 && p < 0) h += 0.0024 * Math.abs(fbm(Math.atan2(ly, lx) * 3.2, Math.hypot(lx, ly) * 2, 2)) * Math.exp(p / 0.07); // a few radiating folds in the tray film
+  if (t > 0.004 && p < -0.006) h += bubbles(X, Y);
   return h;
 }
 
 // height field → displacement (geometry) and a normal map (all the fine slopes)
 function buildSurface() {
-  const w = TOUCH ? 384 : 512, hgt = Math.round(w * H), hf = new Float32Array(w * hgt);
+  const w = TOUCH ? 448 : 640, hgt = Math.round(w * H), hf = new Float32Array(w * hgt);
   let max = 0;
   for (let j = 0; j < hgt; j++) for (let i = 0; i < w; i++) { const v = height(i / (w - 1), j / (hgt - 1)); hf[j * w + i] = v; if (v > max) max = v; }
   const disp = document.createElement("canvas"); disp.width = w; disp.height = hgt;
@@ -132,6 +159,7 @@ function printLayers(p, shot) {
   c.filter = "saturate(.9) contrast(.96)";
   c.drawImage(shot, -pw / 2, -Math.max(ph, 2 * PRODUCT.hh * TEX_H * 1.1) / 2, pw, Math.max(ph, 2 * PRODUCT.hh * TEX_H * 1.1));
   c.filter = "none"; c.restore();
+  for (const b of BUBBLES) { c.beginPath(); c.ellipse(b.x * TEX_W, (b.y / H) * TEX_H, b.a * TEX_W, b.b * TEX_W, b.rot, 0, Math.PI * 2); c.fillStyle = "rgba(255,255,255,.22)"; c.fill(); }
   // the print
   const mask = document.createElement("canvas"); mask.width = TEX_W; mask.height = TEX_H;
   const m = mask.getContext("2d"); m.fillStyle = "#fff"; m.strokeStyle = "#fff"; m.lineWidth = 2.2; m.lineJoin = "round";
@@ -150,12 +178,12 @@ function printLayers(p, shot) {
   // material: R = occlusion (unused), G = roughness, B = metalness
   const orm = document.createElement("canvas"); orm.width = TEX_W; orm.height = TEX_H;
   const o = orm.getContext("2d");
-  o.fillStyle = "rgb(255, 52, 255)"; o.fillRect(0, 0, TEX_W, TEX_H);                     // foil: polished metal
+  o.fillStyle = "rgb(255, 22, 255)"; o.fillRect(0, 0, TEX_W, TEX_H);                     // foil: mirror-polished metal
   // the ink is not metal, and satin
   const md = m.getImageData(0, 0, TEX_W, TEX_H), od = o.getImageData(0, 0, TEX_W, TEX_H);
   for (let i = 0; i < md.data.length; i += 4) {
     const ink = md.data[i + 3] / 255;
-    od.data[i + 1] = 52 + ink * (175 - 52);
+    od.data[i + 1] = 22 + ink * (175 - 22);
     od.data[i + 2] = 255 * (1 - ink);
   }
   o.putImageData(od, 0, 0);
@@ -165,6 +193,7 @@ function printLayers(p, shot) {
   // gloss: only the film pulled over the product
   const cc = document.createElement("canvas"); cc.width = TEX_W; cc.height = TEX_H;
   const ccx = cc.getContext("2d"); ccx.fillStyle = "#000"; ccx.fillRect(0, 0, TEX_W, TEX_H); ccx.filter = `blur(${0.012 * TEX_W}px)`; productPath(ccx, -0.012); ccx.fillStyle = "#fff"; ccx.fill();
+  ccx.filter = `blur(${0.003 * TEX_W}px)`; for (const b of BUBBLES) { ccx.beginPath(); ccx.ellipse(b.x * TEX_W, (b.y / H) * TEX_H, b.a * TEX_W * 1.2, b.b * TEX_W * 1.2, b.rot, 0, Math.PI * 2); ccx.fill(); }
   // alpha: the silhouette
   const a = document.createElement("canvas"); a.width = TEX_W; a.height = TEX_H;
   const ac = a.getContext("2d"); ac.fillStyle = "#000"; ac.fillRect(0, 0, TEX_W, TEX_H); outlinePath(ac); ac.fillStyle = "#fff"; ac.fill();
@@ -196,9 +225,12 @@ function setup() {
     // the big one: a softbox behind the camera that the flat foil mirrors (bright at the top, falling off down, with a streak)
     const g = document.createElement("canvas"); g.width = 256; g.height = 256;
     const gc = g.getContext("2d"), lg = gc.createLinearGradient(0, 0, 0, 256);
-    lg.addColorStop(0, "#ffffff"); lg.addColorStop(0.35, "#b9bcc3"); lg.addColorStop(0.7, "#55585f"); lg.addColorStop(1, "#1f2024");
+    lg.addColorStop(0, "#ffffff"); lg.addColorStop(0.3, "#a9adb5"); lg.addColorStop(0.62, "#3c3f45"); lg.addColorStop(1, "#121316");
     gc.fillStyle = lg; gc.fillRect(0, 0, 256, 256);
-    gc.globalCompositeOperation = "lighter"; gc.fillStyle = "rgba(255,255,255,.55)"; gc.translate(128, 128); gc.rotate(-0.5); gc.fillRect(-300, -14, 600, 28); gc.fillStyle = "rgba(255,255,255,.25)"; gc.fillRect(-300, 40, 600, 10);
+    // dark gaps and bright bars across the softbox: chrome is mostly what it mirrors
+    gc.fillStyle = "rgba(10,11,13,.55)"; gc.fillRect(0, 62, 256, 14); gc.fillRect(0, 150, 256, 22); gc.fillRect(96, 0, 10, 256);
+    gc.globalCompositeOperation = "lighter"; gc.translate(128, 128); gc.rotate(-0.5);
+    gc.fillStyle = "rgba(255,255,255,.75)"; gc.fillRect(-300, -12, 600, 22); gc.fillStyle = "rgba(255,255,255,.4)"; gc.fillRect(-300, 38, 600, 8); gc.fillRect(-300, -64, 600, 5); gc.fillRect(-300, 92, 600, 4);
     const front = new THREE.CanvasTexture(g); front.colorSpace = THREE.SRGBColorSpace;
     const fm = new THREE.Mesh(new THREE.PlaneGeometry(14, 10), new THREE.MeshBasicMaterial({ map: front, color: new THREE.Color(1, 1, 1).multiplyScalar(1.6), side: THREE.DoubleSide }));
     fm.position.set(0, 0.5, 7); fm.rotation.set(0, Math.PI, 0); s.add(fm);
@@ -207,6 +239,9 @@ function setup() {
     panel(1.4, 7, 5.5, 0, 1.5, -Math.PI / 2.4, 0, 2.2, 0xe8eeff);// thinner strip, right, slightly cool
     panel(10, 2, 0, -4.5, 3, 0, -Math.PI / 2.2, 0.9);            // floor bounce
     panel(8, 5, 0, 1, -6, 0, 0, 0.55);                            // faint back wall
+    panel(0.35, 8, -2.6, 0.5, 5.5, Math.PI * 0.9, 0, 6);          // two thin tubes in front, left and right: sharp streaks across the foil
+    panel(0.22, 8, 2.9, 0.5, 5.2, -Math.PI * 0.88, 0.2, 4.5, 0xeef3ff);
+    panel(6, 0.25, 0, -1.6, 5.5, Math.PI, 0, 3.5);                // a low horizontal bar
     return s;
   }
   scene.environment = pmrem.fromScene(studio(), 0.02).texture;
@@ -220,7 +255,7 @@ function setup() {
     color: 0xffffff, metalness: 1, roughness: 1,
     normalMap: surface.normal, normalScale: new THREE.Vector2(1, 1),
     displacementMap: surface.disp, displacementScale: surface.max,
-    clearcoat: 1, clearcoatRoughness: 0.1, envMapIntensity: 1, alphaTest: 0.5, side: THREE.FrontSide,
+    clearcoat: 1, clearcoatRoughness: 0.1, envMapIntensity: 1.25, alphaTest: 0.5, side: THREE.FrontSide,
   });
   // the pouch in two pieces: the body, and the strip above the tear line (at the notches)
   const TEAR = 0.105;

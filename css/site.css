@@ -168,6 +168,23 @@ html.ready .mood-wrap, html.ready .clock { opacity: 1; }
   background: linear-gradient(165deg, #e9eaed, #c9ccd2 55%, #dfe1e5); color: #1d2038; font-size: 13px; line-height: 1.2; transition: opacity .4s var(--ease); }
 .card__ph b { font-size: clamp(18px, 1.6vw, 26px); font-weight: 800; letter-spacing: -.03em; line-height: 1; }
 .card.is-sealed .card__ph { opacity: 0; pointer-events: none; }
+/* a highlighted pack (hovered, picked in the list, or at the front of the carousel) has a soft silver shine behind it */
+.card__shine { position: absolute; inset: -20% -30%; z-index: 0; pointer-events: none; opacity: 0; transform: scale(.82);
+  background: radial-gradient(closest-side, rgba(236, 240, 247, .34), rgba(196, 204, 218, .13) 46%, transparent 74%);
+  transition: opacity .5s ease, transform .7s cubic-bezier(.2, .7, .2, 1); }
+.card__shine::before { content: ""; position: absolute; inset: 0; border-radius: 50%;
+  background: repeating-conic-gradient(from 0deg, rgba(255, 255, 255, .13) 0deg 3deg, transparent 3deg 20deg, rgba(255, 255, 255, .06) 20deg 22deg, transparent 22deg 36deg);
+  -webkit-mask: radial-gradient(closest-side, #000 18%, transparent 74%); mask: radial-gradient(closest-side, #000 18%, transparent 74%);
+  animation: shine-turn 40s linear infinite paused; }
+@keyframes shine-turn { to { transform: rotate(1turn); } }
+.card.lit .card__shine, .cards.is-drum .card.is-front .card__shine { opacity: 1; transform: none; }
+.card.lit .card__shine::before, .cards.is-drum .card.is-front .card__shine::before { animation-play-state: running; }
+@media (hover: hover) {
+  .cards:not(.is-drum) .card:not(.dragging):hover .card__shine { opacity: 1; transform: none; }
+  .cards:not(.is-drum) .card:not(.dragging):hover .card__shine::before { animation-play-state: running; }
+}
+.card.is-opening .card__shine { opacity: 0; transition-duration: .2s; }
+@media (prefers-reduced-motion: reduce) { .card__shine::before { animation: none; } }
 /* picked from the wheel: lifted, a glow of the day's colour on the floor; the rest step back */
 .card.lit { transform: translateY(-8px) scale(1.04); z-index: 3; }
 .card.lit .card__shadow { background: radial-gradient(closest-side, color-mix(in srgb, var(--mood) 75%, transparent), transparent); transform: scaleX(1.15); }
