@@ -372,7 +372,7 @@ function setup() {
 // render size follows the cards (grid and carousel differ): CSS width in px → renderer pixels, capped
 let sizedFor = 0, stage = null;
 function sizeTo(cssW) {
-  const ratio = Math.min(devicePixelRatio || 1, TOUCH ? 2 : 2), px = Math.min(TOUCH ? 760 : 1100, Math.round(cssW * ratio));
+  const ratio = Math.min(devicePixelRatio || 1, TOUCH ? 1.5 : 2), px = Math.min(TOUCH ? 600 : 1100, Math.round(cssW * ratio));   // phones: lighter
   if (stage || Math.abs(px - sizedFor) < 8) return false;
   sizedFor = px;
   renderer.setPixelRatio(1); renderer.setSize(px, Math.round(px * CV_H / CSS_W), false);
@@ -384,12 +384,13 @@ const smooth01 = (t) => { t = Math.min(1, Math.max(0, t)); return t * t * (3 - 2
 // st: rx, ry (tilt) · p (0..1 how far the cut has run) · from (-1 left edge, 1 right edge) · shake · fly (0..1 the strip
 // snapping off) · pop (the pack's bounce) · burst (0..1 the flash) · rise (0..1 the pack lifting toward you) · t (seconds) · sparks
 // how far the vacuum-packed inside stands out (1 = as modelled): a little more in the grid, clearly in the carousel
-let RELIEF = 1.35, DISP_MAX = 0;
+let RELIEF = 1.35, DISP_MAX = 0, stripBent = true;
 function draw(target, prints, st) {
   if (stage && target !== stage) return;   // the renderer is busy opening a pack
   for (const m of [material, stripMat]) { m.displacementScale = DISP_MAX * RELIEF; m.normalScale.setScalar(0.75 + 0.25 * RELIEF); }
   renderer.toneMappingExposure = 1 - 0.9 * (st.shade || 0);   // turned away in the carousel: in its shadow
-  for (const m of [material, stripMat]) { m.map = prints.map; m.metalnessMap = prints.orm; m.roughnessMap = prints.orm; m.alphaMap = prints.alpha; m.clearcoatMap = prints.clear; m.needsUpdate = true; }
+  // (swapping one card's maps for another's needs no new shader: the material is flagged only the first time)
+  for (const m of [material, stripMat]) { const first = !m.map; m.map = prints.map; m.metalnessMap = prints.orm; m.roughnessMap = prints.orm; m.alphaMap = prints.alpha; m.clearcoatMap = prints.clear; if (first) m.needsUpdate = true; }
   // the pack: tilt, a tremble while it's being cut, and at the end it lifts toward you
   const rise = ease(st.rise || 0), sh = st.shake || 0;
   pouch.rotation.set(st.rx * (1 - rise) + Math.sin(st.t * 51) * 0.01 * sh, (st.ry + (st.turn || 0)) * (1 - rise), Math.sin(st.t * 63) * 0.014 * sh);
@@ -398,6 +399,7 @@ function draw(target, prints, st) {
   body.scale.set(1 + 0.03 * squash, 1 - 0.05 * squash, 1);
   // the strip peels up toward you behind the blade (still attached ahead of it)
   const pos = strip.geometry.attributes.position, arr = pos.array, peelP = st.fly > 0 ? 1 : st.p, hs = TEAR_H;
+  if (peelP > 0 || stripBent) { stripBent = peelP > 0;
   for (let i = 0; i < arr.length; i += 3) {
     const x = stripBase[i], y = stripBase[i + 1], u = st.from < 0 ? (x + W / 2) / W : (W / 2 - x) / W;
     const t = Math.max(0, peelP - u);
@@ -405,7 +407,7 @@ function draw(target, prints, st) {
     arr[i + 1] = y + 0.2 * Math.pow(t, 1.3);                     // lifts
     arr[i + 2] = stripBase[i + 2] + 0.55 * Math.pow(t, 1.5) + ((y + hs / 2) / hs) * 0.07 * t;   // and leans toward you
   }
-  pos.needsUpdate = true; strip.geometry.computeVertexNormals();
+  pos.needsUpdate = true; strip.geometry.computeVertexNormals(); }
   // the cut: a bright seam, light spilling out of the opening, a flare at the blade
   const p = peelP, on = p > 0.001;
   cut.visible = flare.visible = spill.visible = on && st.fly < 0.6;
@@ -584,15 +586,42 @@ export async function mountPouches({ cards, projects, still = false, tearAllowed
   }
   // the cards changed size (grid ⇄ carousel, window resized): re-render at the new size
   const resize = () => { if (sizeTo(cards[0].offsetWidth || 300)) units.forEach((u) => u.render()); };
+  const BUDGET = TOUCH ? 2 : 4;
+  let flushing = 0, settle = 0;
+  const exact = (u) => { u.st.turn = u.want.turn; u.st.shade = u.want.shade; u.render(); };
+  function flush() {
+    flushing = 0;
+    const late = []; let behind = false;
+    for (const u of units) {
+      if (!u.want) continue;
+      const err = Math.abs(u.want.turn - u.st.turn) + Math.abs(u.want.shade - u.st.shade) * 0.5;
+      if (err === 0) continue;
+      const enough = u.want.far ? (TOUCH ? 0.1 : 0.04) : (TOUCH ? 0.012 : 0.004);   // radians: the far side may lag a few degrees
+      if (err < enough) { behind = true; continue; }
+      late.push({ u, score: err * (u.want.far ? 0.35 : 1) });
+    }
+    late.sort((a, b) => b.score - a.score);
+    late.slice(0, BUDGET).forEach(({ u }) => exact(u));
+    if (late.length > BUDGET) flushing = requestAnimationFrame(flush);
+    // once the turning stops, the small leftovers are drawn exactly (a few per frame)
+    clearTimeout(settle);
+    if (behind || late.length > BUDGET) settle = setTimeout(function rest() {
+      const left = units.filter((u) => u.want && (u.want.turn !== u.st.turn || u.want.shade !== u.st.shade));
+      left.slice(0, BUDGET).forEach(exact);
+      if (left.length > BUDGET) settle = setTimeout(rest, 16);
+    }, 140);
+  }
   new ResizeObserver(resize).observe(cards[0]);
   return {
     resize, refresh: () => units.forEach((u) => u.render()),
-    // the carousel: draw this card turned by `deg` (a real 3D turn), darkened by `shade`; null = face on
+    // the carousel: draw this card turned by `deg` (a real 3D turn), darkened by `shade`; null = face on.
+    // Each pouch render is real GPU work (and a copy into the card's canvas), so per frame only a few are
+    // drawn: those furthest behind where they should be, the near side before the far side (which is dim,
+    // mostly hidden, and only needs to keep roughly up). Phones get a smaller budget.
     turn(card, deg, shade = 0) {
       const u = units.find((x) => x.a === card); if (!u) return;
-      const t = deg == null ? 0 : deg * Math.PI / 180;
-      if (Math.abs(t - u.st.turn) < 0.004 && Math.abs(shade - u.st.shade) < 0.01) return;
-      u.st.turn = t; u.st.shade = shade; u.render();
+      u.want = { turn: deg == null ? 0 : deg * Math.PI / 180, shade, far: deg != null && Math.abs(deg) > 90 };
+      if (!flushing) flushing = requestAnimationFrame(flush);
     },
     relief(k) { if (k !== RELIEF) { RELIEF = k; units.forEach((u) => u.render()); } },
   };
