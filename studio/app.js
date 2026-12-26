@@ -1,0 +1,569 @@
+import * as store from "./store.js";
+
+const app = document.getElementById("app");
+const toast = document.getElementById("toast");
+
+const STAGES = [
+  ["idea", "Idea"],
+  ["script", "Script"],
+  ["frames", "First frames"],
+  ["render", "Rendering"],
+  ["check", "Final check"],
+  ["ready", "Ready to post"],
+  ["posted", "Posted"],
+];
+const stageIndex = (id) => STAGES.findIndex(([stage]) => stage === id);
+const TABS = [["script", "Script"], ["frames", "First frames"], ["video", "Video"]];
+const KEY_LINK = "https://github.com/settings/personal-access-tokens/new?name=Video+studio&description=Login+for+gabrielschwarz.com%2Fstudio&expires_in=366&contents=write";
+
+const ACCENTS = ["flare", "ember", "solar", "volt", "mint", "aqua", "ultraviolet"];
+const ICONS = {
+  back: "M12.5 4.5 7 10l5.5 5.5",
+  next: "M7.5 4.5 13 10l-5.5 5.5",
+  close: "m5 5 10 10M15 5 5 15",
+  check: "m4.5 10.5 3.5 3.5 7.5-8",
+  note: "M4 4.5h12v8.5H9.5L6 16v-3H4z",
+  undo: "M7.5 4.5 4 8l3.5 3.5M4 8h7.5a4 4 0 0 1 0 8H8",
+  logout: "M8 3.5H4.5v13H8M12.5 6.5 16 10l-3.5 3.5M16 10H8",
+};
+
+let videos = null;            // list written by Claude
+const reviews = new Map();    // video id -> Doc with Gabriel's answers
+let view = 0;                 // counts page changes, so late answers never draw over a newer page
+
+/* ---------- small helpers ---------- */
+
+function h(tag, props = {}, ...children) {
+  const node = document.createElement(tag);
+  for (const [name, value] of Object.entries(props)) {
+    if (value === undefined || value === null || value === false) continue;
+    if (name.startsWith("on")) node.addEventListener(name.slice(2), value);
+    else if (name === "value") node.value = value;
+    else node.setAttribute(name, value === true ? "" : value);
+  }
+  node.append(...children.flat(Infinity).filter((child) => child !== null && child !== undefined && child !== false));
+  return node;
+}
+
+function icon(name) {
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("viewBox", "0 0 20 20");
+  svg.setAttribute("aria-hidden", "true");
+  const path = document.createElementNS(svg.namespaceURI, "path");
+  path.setAttribute("d", ICONS[name]);
+  svg.append(path);
+  return svg;
+}
+
+const iconButton = (name, label, props) => h("button", { type: "button", class: "icon", "aria-label": label, title: label, ...props }, icon(name));
+const plural = (count, word) => `${count} ${word}${count === 1 ? "" : "s"}`;
+const words = (text) => text.split(/\s+/).filter(Boolean).length;
+const clock = (seconds) => `${Math.floor(seconds / 60)}:${String(Math.round(seconds) % 60).padStart(2, "0")}`;
+const day = (iso) => new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
+const videoPath = (id, file) => `videos/${id}/${file}`;
+
+function grow(area) {
+  if (CSS.supports("field-sizing", "content")) return;
+  area.style.height = "auto";
+  area.style.height = `${area.scrollHeight + 2}px`;
+}
+
+let toastTimer = 0;
+function showStatus(state, message = "") {
+  clearTimeout(toastTimer);
+  if (state === "saving") return;
+  toast.classList.toggle("bad", state === "failed");
+  toast.replaceChildren(state === "failed" ? `not saved: ${message}` : state);
+  if (state === "failed") toast.append(h("button", { type: "button", onclick: flushAll }, "Try again"));
+  else toastTimer = setTimeout(() => toast.hidePopover(), 1600);
+  // shown again each time, so that it sits above an open frame
+  if (toast.matches(":popover-open")) toast.hidePopover();
+  toast.showPopover();
+}
+
+const flushAll = () => Promise.allSettled([...reviews.values()].filter((doc) => doc.dirty).map((doc) => doc.flush()));
+
+// pictures load when they come near the screen
+const observer = new IntersectionObserver((entries) => {
+  for (const { isIntersecting, target } of entries) {
+    if (!isIntersecting) continue;
+    observer.unobserve(target);
+    fill(target, target.dataset.sha);
+  }
+}, { rootMargin: "600px" });
+
+async function fill(img, sha) {
+  img.dataset.sha = sha;
+  try {
+    const url = await store.picture(sha);
+    if (img.dataset.sha === sha) img.src = url;
+  } catch {
+    img.alt = "Picture could not be loaded";
+  }
+}
+
+function privateImage(sha, alt) {
+  if (!sha) return null;
+  const img = h("img", { alt, "data-sha": sha });
+  observer.observe(img);
+  return img;
+}
+
+/* ---------- what is waiting for whom ---------- */
+
+// An answer counts only for the version it was given for.
+function answer(video, part) {
+  const given = reviews.get(video.id)?.value[part];
+  const version = video[part]?.version;
+  return given && given.version === version ? given : {};
+}
+
+function stageOf(video) {
+  const own = reviews.get(video.id)?.value.stage;
+  return own && own.at > video.stageAt ? own.id : video.stage;
+}
+
+function stateOf(video) {
+  const stage = stageOf(video);
+  const part = { script: "script", frames: "frames", check: "video" }[stage];
+  if (!part || !video[part]) return { stage, waiting: false, text: STAGES[stageIndex(stage)][1] };
+  const { status } = answer(video, part);
+  if (status === "approved") return { stage, waiting: false, text: "Approved, Claude is next" };
+  if (status === "changes") return { stage, waiting: false, text: "Changes sent, Claude is next" };
+  return { stage, waiting: true, part, text: { script: "Read the script", frames: "Check the first frames", video: "Watch the finished video" }[part] };
+}
+
+/* ---------- login ---------- */
+
+function showPage(...content) {
+  app.replaceChildren(h("div", { class: "enter" }, ...content));
+}
+
+function showLogin(message = "") {
+  const input = h("input", { id: "key", type: "password", autocomplete: "current-password", required: true, spellcheck: "false" });
+  const error = h("p", { class: "error", role: "alert" }, message);
+  const button = h("button", { class: "main", type: "submit" }, "Log in");
+  const form = h("form", {
+    class: "card",
+    onsubmit: async (event) => {
+      event.preventDefault();
+      button.disabled = true;
+      error.textContent = "";
+      try {
+        await store.login(input.value);
+        await start();
+      } catch (problem) {
+        if (!form.isConnected) return showLogin(problem.message);
+        error.textContent = problem.message;
+        button.disabled = false;
+      }
+    },
+  }, h("label", { for: "key" }, "Access key"), input, error, button);
+  showPage(h("div", { class: "login" },
+    h("h1", {}, "Video studio"),
+    form,
+    h("div", { class: "card" },
+      h("p", { class: "label" }, "No key on this device yet"),
+      h("ol", {},
+        h("li", {}, h("span", {}, h("a", { href: KEY_LINK, target: "_blank", rel: "noopener" }, "Open the key page on GitHub"), ".")),
+        h("li", {}, h("span", {}, "Under Repository access, choose ", h("b", {}, "Only select repositories"), ", then ", h("b", {}, "video-studio"), ".")),
+        h("li", {}, h("span", {}, "Press ", h("b", {}, "Generate token"), ", copy the key and paste it here. Your browser can save it like a password.")),
+      )),
+  ));
+}
+
+async function logout(event) {
+  const button = event.currentTarget;
+  await flushAll();
+  if ([...reviews.values()].some((doc) => doc.dirty) && !button.dataset.sure) {
+    button.dataset.sure = "1";
+    button.classList.remove("icon");
+    button.replaceChildren("Log out and lose unsaved changes");
+    return;
+  }
+  await store.logout();
+  videos = null;
+  reviews.clear();
+  view++;
+  if (toast.matches(":popover-open")) toast.hidePopover();
+  showLogin();
+}
+
+/* ---------- overview ---------- */
+
+const details = (video) => [video.label, video.seconds && clock(video.seconds)].filter(Boolean).join(" \u00b7 ");
+const thumb = (video) => h("div", { class: "thumb" }, privateImage(video.thumbSha, ""));
+
+// The first video that waits for an answer gets the one solid block of the page.
+function waitingTile(video, hero) {
+  const { part, text } = stateOf(video);
+  return h("a", { class: `tile card${hero ? " hero" : ""}`, href: `#/${video.id}/${part}` },
+    h("div", {},
+      h("p", { class: "label" }, hero ? details(video) : text),
+      h("p", { class: "name" }, video.title),
+      h("p", { class: "foot" }, hero ? [text, icon("next")] : details(video))),
+    thumb(video));
+}
+
+const countTile = (label, count, unit) => h("div", { class: "tile card half" },
+  h("div", {}, h("p", { class: "label" }, label), h("p", { class: "figure" }, String(count)), h("p", { class: "foot" }, unit)));
+
+function videoRow(video) {
+  const { stage, text } = stateOf(video);
+  const now = stageIndex(stage);
+  return h("li", {}, h("a", { class: "row", href: `#/${video.id}/${{ frames: "frames", check: "video", ready: "video", posted: "video" }[stage] ?? "script"}` },
+    thumb(video),
+    h("div", {}, h("p", { class: "name" }, video.title), h("p", { class: "label" }, details(video))),
+    h("div", { class: "state" },
+      h("div", { class: "track", "aria-hidden": "true" }, STAGES.map((_, index) => h("i", { class: index <= now ? "done" : "" }))),
+      h("p", { class: "label" }, text === STAGES[now][1] ? text : `${STAGES[now][1]}: ${text}`))));
+}
+
+function greeting() {
+  const hour = new Date().getHours();
+  return hour < 5 ? "Good evening" : hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening";
+}
+
+function showOverview() {
+  const waiting = [];
+  const groups = { "In progress": [], "Ready to post": [], Posted: [] };
+  for (const video of videos) {
+    const { stage, waiting: mine } = stateOf(video);
+    if (mine) waiting.push(video);
+    else groups[stage === "posted" ? "Posted" : stage === "ready" ? "Ready to post" : "In progress"].push(video);
+  }
+  const first = !sessionStorage.getItem("studio.seen");
+  sessionStorage.setItem("studio.seen", "1");
+  const tiles = h("div", { class: `tiles${first ? " first" : ""}${waiting.length % 2 ? " roomy" : ""}` },
+    waiting.map((video, index) => waitingTile(video, index === 0)),
+    countTile("Ready to post", groups["Ready to post"].length, groups["Ready to post"].length === 1 ? "video" : "videos"),
+    countTile("Posted", groups.Posted.length, groups.Posted.length === 1 ? "video" : "videos"));
+  showPage(
+    h("header", { class: "top" },
+      h("div", {}, h("h1", {}, greeting()), h("p", { class: "label" }, waiting.length ? `${plural(waiting.length, "video")} waiting for you` : "Nothing is waiting for you")),
+      iconButton("logout", "Log out", { onclick: logout })),
+    tiles,
+    Object.entries(groups).filter(([, list]) => list.length).map(([name, list]) => h("section", {},
+      h("h2", {}, name), h("ul", { class: "rows card" }, list.map(videoRow)))),
+    !videos.length && h("p", { class: "empty" }, "Videos appear here once Claude adds them."));
+}
+
+/* ---------- one video ---------- */
+
+async function showVideo(video, tab, mine) {
+  const doc = reviews.get(video.id);
+  const body = h("div", {}, h("p", { class: "empty" }, "Loading…"));
+  const stagePicker = h("select", {
+    onchange: () => {
+      const stage = { id: stagePicker.value, at: new Date().toISOString() };
+      doc.change(`${video.id}: moved to ${stage.id}`, (value) => { value.stage = stage; });
+    },
+  }, STAGES.map(([id, name]) => h("option", { value: id }, name)));
+  stagePicker.value = stageOf(video);
+
+  showPage(
+    h("header", { class: "top" },
+      h("a", { class: "button icon", href: "#/", "aria-label": "All videos", title: "All videos" }, icon("back")),
+      h("div", {}, h("h1", {}, video.title), h("p", { class: "label" }, details(video)))),
+    h("div", { class: "tools" },
+      h("nav", { class: "segments", "aria-label": "Parts of this video" }, TABS.map(([id, name]) =>
+        h("a", { href: `#/${video.id}/${id}`, "aria-current": id === tab ? "page" : null }, name))),
+      h("label", { class: "pickstate" }, "State", stagePicker)),
+    body);
+  const page = { script: scriptPage, frames: framesPage, video: videoPage }[tab];
+  try {
+    const content = await page(video, doc);
+    if (mine !== view) return;
+    body.replaceChildren(...content);
+    // outside the page animation, which would otherwise move the fixed bar
+    app.append(...body.querySelectorAll(".decide"));
+  } catch (error) {
+    if (mine === view) body.replaceChildren(h("p", { class: "empty error" }, error.message));
+  }
+}
+
+// Changes one part of the answers. Answers for an older version are replaced.
+function edit(doc, video, part, message, step) {
+  const { version } = video[part];
+  doc.change(`${video.id}: ${message}`, (value) => {
+    if (value[part]?.version !== version) value[part] = { version };
+    step(value[part]);
+  });
+}
+
+// The bar at the bottom: approve, send changes, or take the answer back.
+function decisionBar({ video, doc, part, name, summary, changes, onAnswer }) {
+  const bar = h("div", { class: "decide" });
+  const give = async (status) => {
+    const at = new Date().toISOString();
+    const message = status === "approved" ? `${name} approved` : status === "changes" ? `changes for the ${name}` : `${name} reopened`;
+    edit(doc, video, part, message, (value) => {
+      if (status) Object.assign(value, { status, at });
+      else { delete value.status; delete value.at; }
+    });
+    draw();
+    onAnswer?.();
+    await doc.flush().catch(() => {});
+  };
+  function draw() {
+    const { status, at } = answer(video, part);
+    if (status) {
+      bar.replaceChildren(
+        h("p", {}, icon("check"), (status === "approved" ? "Approved" : "Changes sent") + (at ? ` on ${day(at)}` : "")),
+        h("button", { type: "button", class: "outline", onclick: () => give(null) }, "Reopen"));
+      return;
+    }
+    const open = changes();
+    bar.replaceChildren(
+      h("p", {}, summary()),
+      open
+        ? h("button", { class: "main", type: "button", onclick: () => give("changes") }, `Send ${plural(open, "change")}`)
+        : h("button", { class: "main", type: "button", onclick: () => give("approved") }, `Approve ${name}`));
+  }
+  draw();
+  return { bar, draw };
+}
+
+/* ---------- script ---------- */
+
+async function scriptPage(video, doc) {
+  if (!video.script) return [h("p", { class: "empty" }, "No script yet.")];
+  const script = await store.readJson(videoPath(video.id, "script.json"));
+  const given = () => answer(video, "script");
+  const locked = () => Boolean(given().status);
+  const textOf = (line) => given().lines?.[line.id]?.text ?? line.text;
+  const list = h("ol", { class: "lines card" });
+  const info = h("p", { class: "info label" });
+
+  const setLine = (line, field, value) => edit(doc, video, "script", `script line ${line.id}`, (part) => {
+    const lines = (part.lines ??= {});
+    const entry = (lines[line.id] ??= {});
+    if (value === null) delete entry[field];
+    else entry[field] = value;
+    if (!Object.keys(entry).length) delete lines[line.id];
+  });
+
+  const refresh = () => {
+    const count = script.lines.reduce((sum, line) => sum + words(textOf(line)), 0);
+    info.textContent = `${plural(script.lines.length, "line")}, ${count} words, about ${clock(count * script.secondsPerWord)}.`;
+    decision.draw();
+  };
+
+  function row(line, number) {
+    const node = h("li", { class: "line" });
+    const text = h("textarea", { class: "text", rows: "1", "aria-label": `Line ${number}`, value: textOf(line) });
+    const was = h("div", { class: "was" }, h("s", {}, line.text),
+      iconButton("undo", `Undo line ${number}`, { onclick: () => { text.value = line.text; changed(); } }));
+    const note = h("textarea", { class: "note", rows: "1", placeholder: "What should change?", "aria-label": `Note for line ${number}`, value: given().lines?.[line.id]?.note ?? "" });
+    const noteButton = iconButton("note", `Add a note to line ${number}`, { onclick: () => { note.hidden = false; noteButton.hidden = true; note.focus(); } });
+
+    const update = () => {
+      const isChanged = textOf(line) !== line.text;
+      node.classList.toggle("changed", isChanged);
+      was.hidden = !isChanged;
+      was.lastChild.hidden = locked();
+      text.readOnly = note.readOnly = locked();
+      note.hidden = !note.value && document.activeElement !== note;
+      noteButton.hidden = !note.hidden || locked();
+      grow(text);
+      grow(note);
+    };
+    const changed = () => {
+      const value = text.value.replace(/\s*\n\s*/g, " ").trim();
+      setLine(line, "text", value === line.text || !value ? null : value);
+      update();
+      refresh();
+    };
+    text.addEventListener("input", changed);
+    text.addEventListener("keydown", (event) => { if (event.key === "Enter") { event.preventDefault(); text.blur(); } });
+    text.addEventListener("blur", () => { text.value = textOf(line); update(); });
+    note.addEventListener("input", () => { setLine(line, "note", note.value.trim() || null); grow(note); refresh(); });
+    note.addEventListener("blur", update);
+    node.append(h("span", { class: "n label" }, String(number)), text, noteButton, was, note);
+    node.update = update;
+    return node;
+  }
+
+  const entries = () => Object.values(given().lines ?? {});
+  const decision = decisionBar({
+    video, doc, part: "script", name: "script",
+    changes: () => entries().filter((entry) => entry.note).length && entries().length,
+    summary: () => {
+      const rewritten = entries().filter((entry) => entry.text).length;
+      const notes = entries().filter((entry) => entry.note).length;
+      return [rewritten && `${plural(rewritten, "line")} rewritten`, notes && plural(notes, "note")].filter(Boolean).join(", ") || "Click a line to rewrite it";
+    },
+    onAnswer: () => list.childNodes.forEach((node) => node.update()),
+  });
+  list.append(...script.lines.map((line, index) => row(line, index + 1)));
+  requestAnimationFrame(() => list.childNodes.forEach((node) => node.update()));
+  refresh();
+  return [info, list, decision.bar];
+}
+
+/* ---------- first frames ---------- */
+
+async function framesPage(video, doc) {
+  if (!video.frames) return [h("p", { class: "empty" }, "No first frames here yet.")];
+  const [{ shots }, files] = await Promise.all([
+    store.readJson(videoPath(video.id, "frames.json")),
+    store.listFolder(videoPath(video.id, "frames")),
+  ]);
+  const given = () => answer(video, "frames");
+  const locked = () => Boolean(given().status);
+  const shotOf = (shot) => given().shots?.[shot.id] ?? {};
+  const set = (shot, value) => edit(doc, video, "frames", `frame ${shot.id}`, (part) => {
+    const all = (part.shots ??= {});
+    if (value) all[shot.id] = value;
+    else delete all[shot.id];
+  });
+
+  // The same two buttons and note sit under every small picture and in the big view.
+  function controls(shot, onChange) {
+    const ok = h("button", { class: "ok", type: "button", onclick: () => pick("ok") }, icon("check"), "OK");
+    const change = h("button", { class: "change", type: "button", onclick: () => { pick("change"); if (!note.hidden) note.focus(); } }, "Change");
+    const note = h("textarea", { class: "note", rows: "2", placeholder: "What should change?", "aria-label": `Note for shot ${shot.id}` });
+    note.addEventListener("input", () => { set(shot, { status: "change", note: note.value.trim() }); grow(note); onChange(); });
+    const pick = (status) => {
+      const now = shotOf(shot);
+      set(shot, now.status === status ? null : { status, ...(status === "change" && { note: now.note ?? "" }) });
+      onChange();
+    };
+    const update = () => {
+      const { status, note: text = "" } = shotOf(shot);
+      ok.setAttribute("aria-pressed", status === "ok");
+      change.setAttribute("aria-pressed", status === "change");
+      ok.disabled = change.disabled = locked();
+      note.readOnly = locked();
+      note.hidden = status !== "change";
+      if (document.activeElement !== note) note.value = text;
+    };
+    update();
+    return { choice: h("div", { class: "choice" }, ok, change), note, update, pick };
+  }
+
+  const tiles = shots.map((shot, index) => {
+    const control = controls(shot, () => { tile.update(); decision.draw(); });
+    const tile = h("li", { class: "frame card" },
+      h("button", { class: "pic", type: "button", "aria-label": `Open shot ${shot.id}`, onclick: () => openBig(index) },
+        privateImage(files.get(shot.file), `Shot ${shot.id}`)),
+      h("p", { class: "said" }, h("span", {}, String(shot.id)), shot.text),
+      control.choice, control.note);
+    tile.update = () => { control.update(); };
+    tile.update();
+    return tile;
+  });
+
+  const dialog = h("dialog", { tabindex: "-1", "aria-label": "First frame", onclose: () => dialog.replaceChildren() });
+  let current = 0;
+  let pickCurrent = null;
+  function openBig(index) {
+    current = index;
+    const shot = shots[index];
+    const img = h("img", { alt: `Shot ${shot.id}` });
+    fill(img, files.get(shot.file));
+    const next = shots[index + 1];
+    if (next) store.picture(files.get(next.file)).catch(() => {});
+    const control = controls(shot, () => { control.update(); tiles[index].update(); decision.draw(); });
+    pickCurrent = control.pick;
+    dialog.replaceChildren(h("div", { class: "big" },
+      img,
+      iconButton("close", "Close", { class: "icon close", onclick: () => dialog.close() }),
+      h("div", { class: "under" },
+        h("p", {}, h("span", { class: "label" }, `${shot.id} of ${shots.length}`), shot.text),
+        control.note,
+        h("div", { class: "steps" },
+          iconButton("back", "Previous frame", { disabled: index === 0, onclick: () => openBig(index - 1) }),
+          control.choice,
+          iconButton("next", "Next frame", { disabled: !next, onclick: () => openBig(index + 1) })),
+        h("p", { class: "keys" }, h("span", {}, h("kbd", {}, "\u2190"), " ", h("kbd", {}, "\u2192"), " move"), h("span", {}, h("kbd", {}, "O"), " OK and next")))));
+    if (!dialog.open) dialog.showModal();
+    dialog.focus();  // the button that was pressed is gone, and the keys need a target
+  }
+  dialog.addEventListener("keydown", (event) => {
+    if (event.target.matches("textarea")) return;
+    if (event.key === "ArrowRight" && current < shots.length - 1) openBig(current + 1);
+    if (event.key === "ArrowLeft" && current > 0) openBig(current - 1);
+    if (event.key.toLowerCase() === "o" && !event.ctrlKey && !event.metaKey && !locked()) {
+      if (shotOf(shots[current]).status !== "ok") pickCurrent("ok");
+      if (current < shots.length - 1) openBig(current + 1);
+    }
+  });
+
+  const count = (status) => shots.filter((shot) => shotOf(shot).status === status).length;
+  const decision = decisionBar({
+    video, doc, part: "frames", name: "all frames",
+    changes: () => count("change"),
+    summary: () => `${count("ok")} of ${shots.length} OK${count("change") ? `, ${count("change")} to change` : ""}`,
+    onAnswer: () => tiles.forEach((tile) => tile.update()),
+  });
+  return [h("ul", { class: "frames" }, tiles), dialog, decision.bar];
+}
+
+/* ---------- finished video ---------- */
+
+async function videoPage(video, doc) {
+  if (!video.video) return [h("p", { class: "empty" }, "The video is not finished yet.")];
+  const given = () => answer(video, "video");
+  const note = h("textarea", { class: "note", rows: "3", id: "video-note", value: given().note ?? "" });
+  note.addEventListener("input", () => {
+    const text = note.value.trim();
+    edit(doc, video, "video", "note for the video", (part) => { if (text) part.note = text; else delete part.note; });
+    grow(note);
+    decision.draw();
+  });
+  const lock = () => { note.readOnly = Boolean(given().status); };
+  const decision = decisionBar({
+    video, doc, part: "video", name: "video",
+    changes: () => (given().note ? 1 : 0),
+    summary: () => (given().note ? "1 note" : "Watch it, then decide"),
+    onAnswer: lock,
+  });
+  lock();
+  return [h("div", { class: "final" },
+    h("div", { class: "poster" }, privateImage(video.thumbSha, `Thumbnail of ${video.title}`)),
+    h("div", { class: "card" },
+      h("p", { class: "label" }, "Finished video"),
+      h("p", { class: "figure" }, clock(video.seconds)),
+      h("a", { class: "button outline", href: video.video.url, target: "_blank", rel: "noopener" }, "Watch the video"),
+      h("label", { for: "video-note" }, "What should change?"),
+      note)), decision.bar];
+}
+
+/* ---------- start and navigation ---------- */
+
+function route() {
+  const mine = ++view;
+  const [id, tab] = location.hash.replace(/^#\/?/, "").split("/");
+  const video = videos.find((entry) => entry.id === id);
+  flushAll();
+  if (video) showVideo(video, TABS.some(([name]) => name === tab) ? tab : "script", mine);
+  else showOverview();
+  window.scrollTo(0, 0);
+}
+
+async function start() {
+  showPage(h("p", { class: "empty" }, "Loading…"));
+  const [list, thumbs] = await Promise.all([store.readJson("videos.json"), store.listFolder("thumbs")]);
+  await Promise.all(list.videos.map(async (video) => {
+    video.thumbSha = thumbs.get(`${video.id}.webp`);
+    reviews.set(video.id, await store.Doc.load(videoPath(video.id, "review.json"), {}, showStatus));
+  }));
+  videos = list.videos;
+  route();
+}
+
+const today = new Date();
+document.documentElement.dataset.accent = ACCENTS[Math.floor((today - today.getTimezoneOffset() * 60000) / 86400000) % ACCENTS.length];
+
+window.addEventListener("hashchange", () => { if (videos) route(); });
+window.addEventListener("beforeunload", (event) => {
+  if ([...reviews.values()].some((doc) => doc.dirty)) { flushAll(); event.preventDefault(); }
+});
+
+if (store.hasKey()) {
+  start().catch((error) => {
+    if (error.status === 401 || error.status === 404) showLogin(error.message);
+    else showPage(h("p", { class: "empty error" }, error.message), h("button", { type: "button", class: "outline", onclick: () => location.reload() }, "Try again"));
+  });
+} else showLogin();
