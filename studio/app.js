@@ -234,7 +234,7 @@ function showOverview() {
   }
   const first = !sessionStorage.getItem("studio.seen");
   sessionStorage.setItem("studio.seen", "1");
-  const tiles = h("div", { class: `tiles${first ? " first" : ""}` },
+  const tiles = h("div", { class: `tiles${first ? " first" : ""}${waiting.length % 2 ? " roomy" : ""}` },
     waiting.map((video, index) => waitingTile(video, index === 0)),
     countTile("Ready to post", groups["Ready to post"].length, groups["Ready to post"].length === 1 ? "video" : "videos"),
     countTile("Posted", groups.Posted.length, groups.Posted.length === 1 ? "video" : "videos"));
