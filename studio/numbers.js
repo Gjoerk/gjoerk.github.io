@@ -1,0 +1,115 @@
+// The way to the Chrome extension (folder studio-extension), and the charts for its numbers.
+
+const post = (type) => window.postMessage({ to: "studio-numbers", type }, location.origin);
+let listener = null;
+
+export const refresh = () => post("refresh");
+
+// Calls back with the extension's state now and whenever it changes.
+export function connect(onState) {
+  if (!listener) window.addEventListener("message", ({ source, data }) => {
+    if (source === window && data?.from === "studio-numbers") listener(data.type === "state" ? data.state : null);
+  });
+  listener = onState;
+  post("get");
+}
+
+const NS = "http://www.w3.org/2000/svg";
+function draw(tag, attributes, ...children) {
+  const node = document.createElementNS(NS, tag);
+  for (const [name, value] of Object.entries(attributes)) node.setAttribute(name, value);
+  node.append(...children);
+  return node;
+}
+
+// 0 and up to four round steps that reach the largest value
+function steps(max) {
+  const rough = max / 3 || 1;
+  const size = 10 ** Math.floor(Math.log10(rough));
+  const step = [1, 2, 2.5, 5, 10].map((factor) => factor * size).find((value) => value >= rough);
+  return Array.from({ length: Math.ceil(max / step - 1e-9) + 1 }, (_, index) => index * step);
+}
+
+// Height of the line at one place, between two measured points if needed.
+export function valueAt(points, x) {
+  const next = points.findIndex(([at]) => at >= x);
+  if (next < 0) return points[points.length - 1][1];
+  if (next === 0) return points[0][1];
+  const [[x0, y0], [x1, y1]] = [points[next - 1], points[next]];
+  return y0 + ((y1 - y0) * (x - x0)) / (x1 - x0);
+}
+
+// One line with a filled area. Pointer or arrow keys show the value at any place.
+export function lineChart({ points, label, formatX, formatY, marksX }) {
+  const box = document.createElement("div");
+  box.className = "chart";
+  box.tabIndex = 0;
+  box.setAttribute("role", "img");
+  box.setAttribute("aria-label", label);
+  const tip = document.createElement("p");
+  tip.className = "tip";
+  tip.hidden = true;
+  const height = 220;
+  const [first, last] = [points[0][0], points[points.length - 1][0]];
+  const levels = steps(Math.max(...points.map(([, y]) => y)));
+  const top = levels[levels.length - 1];
+  let show = () => {};
+  let at = points.length - 1;
+
+  function paint(width) {
+    const edge = { left: 0, right: 48, top: 12, bottom: 28 };
+    const x = (value) => edge.left + ((value - first) / (last - first || 1)) * (width - edge.left - edge.right);
+    const y = (value) => height - edge.bottom - (value / top) * (height - edge.top - edge.bottom);
+    const path = points.map(([a, b], index) => `${index ? "L" : "M"}${x(a).toFixed(1)} ${y(b).toFixed(1)}`).join("");
+    const cross = draw("line", { class: "cross", y1: edge.top, y2: height - edge.bottom, visibility: "hidden" });
+    const dot = draw("circle", { class: "dot", r: 5, visibility: "hidden" });
+    const svg = draw("svg", { viewBox: `0 0 ${width} ${height}`, width, height, "aria-hidden": "true" },
+      ...levels.flatMap((level) => [
+        draw("line", { class: "grid", x1: edge.left, x2: width - edge.right, y1: y(level), y2: y(level) }),
+        draw("text", { x: width, y: y(level) + 4, "text-anchor": "end" }, formatY(level)),
+      ]),
+      ...marksX.map((mark, index) => draw("text", { x: x(mark), y: height - 6, "text-anchor": index === 0 ? "start" : index === marksX.length - 1 ? "end" : "middle" }, formatX(mark))),
+      draw("path", { class: "area", d: `${path}L${x(last).toFixed(1)} ${y(0)}L${x(first).toFixed(1)} ${y(0)}Z` }),
+      draw("path", { class: "curve", d: path }), cross, dot);
+    show = (index) => {
+      at = Math.max(0, Math.min(points.length - 1, index));
+      const [a, b] = points[at];
+      for (const name of ["x1", "x2"]) cross.setAttribute(name, x(a));
+      dot.setAttribute("cx", x(a));
+      dot.setAttribute("cy", y(b));
+      cross.setAttribute("visibility", "visible");
+      dot.setAttribute("visibility", "visible");
+      const value = document.createElement("b");
+      value.textContent = formatY(b);
+      tip.replaceChildren(value, ` ${formatX(a, true)}`);
+      tip.hidden = false;
+      tip.style.left = `${Math.max(0, Math.min(width - tip.offsetWidth, x(a) - tip.offsetWidth / 2))}px`;
+    };
+    const hide = () => {
+      tip.hidden = true;
+      cross.setAttribute("visibility", "hidden");
+      dot.setAttribute("visibility", "hidden");
+    };
+    svg.addEventListener("pointermove", (event) => {
+      const place = first + ((event.clientX - svg.getBoundingClientRect().left - edge.left) / (width - edge.left - edge.right)) * (last - first);
+      show(points.reduce((best, [a], index) => (Math.abs(a - place) < Math.abs(points[best][0] - place) ? index : best), 0));
+    });
+    svg.addEventListener("pointerleave", hide);
+    box.onblur = hide;
+    box.replaceChildren(svg, tip);
+  }
+
+  box.addEventListener("focus", () => { if (box.matches(":focus-visible")) show(at); });
+  box.addEventListener("keydown", (event) => {
+    const move = { ArrowLeft: -1, ArrowRight: 1 }[event.key];
+    if (!move) return;
+    event.preventDefault();
+    show(at + move);
+  });
+  let drawnWidth = 0;
+  new ResizeObserver(([{ contentRect }]) => {
+    const width = Math.floor(contentRect.width);
+    if (width && width !== drawnWidth) paint(drawnWidth = width);
+  }).observe(box);
+  return box;
+}

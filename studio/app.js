@@ -1,4 +1,5 @@
 import * as store from "./store.js";
+import * as numbers from "./numbers.js";
 
 const app = document.getElementById("app");
 const toast = document.getElementById("toast");
@@ -14,21 +15,33 @@ const STAGES = [
 ];
 const stageIndex = (id) => STAGES.findIndex(([stage]) => stage === id);
 const TABS = [["script", "Script"], ["frames", "First frames"], ["video", "Video"]];
+const tabsOf = (video) => [...(video.idea ? [["idea", "Idea"]] : []), ...TABS, ...(numbersOf(video) ? [["numbers", "Numbers"]] : [])];
 const KEY_LINK = "https://github.com/settings/personal-access-tokens/new?name=Video+studio&description=Login+for+gabrielschwarz.com%2Fstudio&expires_in=366&contents=write";
 
 const ACCENTS = ["flare", "ember", "solar", "volt", "mint", "aqua", "ultraviolet"];
 const ICONS = {
   back: "M12.5 4.5 7 10l5.5 5.5",
+  down: "m5.5 8 4.5 4.5L14.5 8",
   next: "M7.5 4.5 13 10l-5.5 5.5",
   close: "m5 5 10 10M15 5 5 15",
+  plus: "M10 4.5v11M4.5 10h11",
   check: "m4.5 10.5 3.5 3.5 7.5-8",
   note: "M4 4.5h12v8.5H9.5L6 16v-3H4z",
   undo: "M7.5 4.5 4 8l3.5 3.5M4 8h7.5a4 4 0 0 1 0 8H8",
+  refresh: "M15.5 8A6 6 0 1 0 16 11.5M16 4.5V8h-3.5",
   logout: "M8 3.5H4.5v13H8M12.5 6.5 16 10l-3.5 3.5M16 10H8",
 };
 
 let videos = null;            // list written by Claude
 const reviews = new Map();    // video id -> Doc with Gabriel's answers
+let ideas = null;             // Doc with the ideas sent from this page
+let youtube = null;           // Doc with the numbers from YouTube Studio and which upload is which video
+let extension = null;         // what the Chrome extension last said, null without it
+let redrawNumbers = null;     // draws the numbers on screen again
+let askedAt = 0;              // when this page last asked for fresh numbers
+let loadedAt = 0;
+const DRAFT = "studio.idea";  // an idea that is not sent yet survives closing the page
+let drawn = -1;               // the page change that is on screen, so a redraw does not animate
 let view = 0;                 // counts page changes, so late answers never draw over a newer page
 
 /* ---------- small helpers ---------- */
@@ -81,7 +94,8 @@ function showStatus(state, message = "") {
   toast.showPopover();
 }
 
-const flushAll = () => Promise.allSettled([...reviews.values()].filter((doc) => doc.dirty).map((doc) => doc.flush()));
+const unsaved = () => [ideas, youtube, ...reviews.values()].filter((doc) => doc?.dirty);
+const flushAll = () => Promise.allSettled(unsaved().map((doc) => doc.flush()));
 
 // pictures load when they come near the screen
 const observer = new IntersectionObserver((entries) => {
@@ -99,6 +113,7 @@ async function fill(img, sha) {
     if (img.dataset.sha === sha) img.src = url;
   } catch {
     img.alt = "Picture could not be loaded";
+    img.dataset.failed = "";
   }
 }
 
@@ -125,6 +140,7 @@ function stageOf(video) {
 
 function stateOf(video) {
   const stage = stageOf(video);
+  if (stage === "idea" && video.idea) return { stage, waiting: false, text: "Claude writes the first draft" };
   const part = { script: "script", frames: "frames", check: "video" }[stage];
   if (!part || !video[part]) return { stage, waiting: false, text: STAGES[stageIndex(stage)][1] };
   const { status } = answer(video, part);
@@ -133,10 +149,24 @@ function stateOf(video) {
   return { stage, waiting: true, part, text: { script: "Read the script", frames: "Check the first frames", video: "Watch the finished video" }[part] };
 }
 
+function statePicker(video, onChange) {
+  const select = h("select", {
+    "aria-label": `State of ${video.title}`,
+    onchange: () => {
+      const stage = { id: select.value, at: new Date().toISOString() };
+      reviews.get(video.id).change(`${video.id}: moved to ${stage.id}`, (value) => { value.stage = stage; });
+      onChange?.();
+    },
+  }, STAGES.map(([id, name]) => h("option", { value: id }, name)));
+  select.value = stageOf(video);
+  return h("span", { class: "picker" }, select, icon("down"));
+}
+
 /* ---------- login ---------- */
 
 function showPage(...content) {
-  app.replaceChildren(h("div", { class: "enter" }, ...content));
+  app.replaceChildren(h("div", { class: drawn === view ? "" : "enter" }, ...content));
+  drawn = view;
 }
 
 function showLogin(message = "") {
@@ -175,14 +205,17 @@ function showLogin(message = "") {
 async function logout(event) {
   const button = event.currentTarget;
   await flushAll();
-  if ([...reviews.values()].some((doc) => doc.dirty) && !button.dataset.sure) {
+  if (unsaved().length && !button.dataset.sure) {
     button.dataset.sure = "1";
     button.classList.remove("icon");
     button.replaceChildren("Log out and lose unsaved changes");
     return;
   }
   await store.logout();
+  localStorage.removeItem(DRAFT);
   videos = null;
+  ideas = null;
+  youtube = null;
   reviews.clear();
   view++;
   if (toast.matches(":popover-open")) toast.hidePopover();
@@ -211,12 +244,18 @@ const countTile = (label, count, unit) => h("div", { class: "tile card half" },
 function videoRow(video) {
   const { stage, text } = stateOf(video);
   const now = stageIndex(stage);
-  return h("li", {}, h("a", { class: "row", href: `#/${video.id}/${{ frames: "frames", check: "video", ready: "video", posted: "video" }[stage] ?? "script"}` },
+  const tab = { idea: video.idea && "idea", frames: "frames", check: "video", ready: "video", posted: "video" }[stage] ?? "script";
+  const moved = () => {
+    showOverview();
+    document.querySelector(`[data-video="${video.id}"] select`)?.focus({ preventScroll: true });
+  };
+  return h("li", { class: "row", "data-video": video.id },
     thumb(video),
-    h("div", {}, h("p", { class: "name" }, video.title), h("p", { class: "label" }, details(video))),
+    h("div", {}, h("a", { class: "name", href: `#/${video.id}/${tab}` }, video.title), h("p", { class: "label" }, details(video))),
     h("div", { class: "state" },
       h("div", { class: "track", "aria-hidden": "true" }, STAGES.map((_, index) => h("i", { class: index <= now ? "done" : "" }))),
-      h("p", { class: "label" }, text === STAGES[now][1] ? text : `${STAGES[now][1]}: ${text}`))));
+      statePicker(video, moved),
+      text !== STAGES[now][1] && h("p", { class: "label" }, text)));
 }
 
 function greeting() {
@@ -241,11 +280,85 @@ function showOverview() {
   showPage(
     h("header", { class: "top" },
       h("div", {}, h("h1", {}, greeting()), h("p", { class: "label" }, waiting.length ? `${plural(waiting.length, "video")} waiting for you` : "Nothing is waiting for you")),
+      h("a", { class: "button outline add", href: "#/new", "aria-label": "New video" }, icon("plus"), h("span", {}, "New video")),
       iconButton("logout", "Log out", { onclick: logout })),
     tiles,
+    numbersSection(),
     Object.entries(groups).filter(([, list]) => list.length).map(([name, list]) => h("section", {},
       h("h2", {}, name), h("ul", { class: "rows card" }, list.map(videoRow)))),
     !videos.length && h("p", { class: "empty" }, "Videos appear here once Claude adds them."));
+}
+
+/* ---------- new video ---------- */
+
+const ideaPath = "ideas.json";
+const ideaTitle = ({ title, text }) => title || (text.length > 60 ? `${text.slice(0, 60).replace(/\s+\S*$/, "")}\u2026` : text);
+const ideaVideo = (idea) => ({ id: idea.id, label: `Idea of ${day(idea.at)}`, title: ideaTitle(idea), stage: "idea", stageAt: idea.at, idea });
+
+function showNew() {
+  const draft = JSON.parse(localStorage.getItem(DRAFT) ?? "{}");
+  const text = h("textarea", { id: "idea", rows: "8", required: true, value: draft.text ?? "", placeholder: "What happens, who is it about, what is the twist? One sentence is enough." });
+  const title = h("input", { id: "title", maxlength: "80", autocomplete: "off", value: draft.title ?? "" });
+  const send = h("button", { class: "main", type: "submit" }, "Send idea");
+  const update = () => {
+    send.disabled = !text.value.trim();
+    localStorage.setItem(DRAFT, JSON.stringify({ text: text.value, title: title.value }));
+    grow(text);
+  };
+  text.addEventListener("input", update);
+  title.addEventListener("input", update);
+  showPage(
+    h("a", { class: "back", href: "#/" }, icon("back"), "All videos"),
+    h("header", { class: "top" }, h("div", {}, h("h1", {}, "New video"), h("p", { class: "label" }, "The first script draft appears here within about an hour, between 8 and 23."))),
+    h("form", {
+      class: "new card",
+      onsubmit: async (event) => {
+        event.preventDefault();
+        send.disabled = true;
+        const at = new Date().toISOString();
+        const idea = { id: `idea-${Date.now().toString(36)}`, at, text: text.value.trim(), ...(title.value.trim() && { title: title.value.trim() }) };
+        ideas.change("new idea", (value) => { value.ideas = [...(value.ideas ?? []), idea]; });
+        videos.unshift(ideaVideo(idea));
+        reviews.set(idea.id, new store.Doc(videoPath(idea.id, "review.json"), {}, showStatus));
+        localStorage.removeItem(DRAFT);
+        await ideas.flush().catch(() => {});
+        location.hash = `#/${idea.id}/idea`;
+      },
+    },
+    h("label", { for: "idea" }, "Your idea"), text,
+    h("label", { for: "title" }, "Title, if you have one"), title,
+    send));
+  update();
+  text.focus({ preventScroll: true });
+}
+
+// What he sent. It can still be changed until the first draft exists.
+async function ideaPage(video) {
+  const { idea } = video;
+  const text = h("textarea", { id: "idea", rows: "4", value: idea.text });
+  text.readOnly = Boolean(video.script);
+  text.addEventListener("input", () => {
+    const now = text.value.trim();
+    grow(text);
+    if (!now) return;
+    idea.text = now;
+    video.title = video.script ? video.title : ideaTitle(idea);
+    ideas.change("idea changed", (value) => { const own = value.ideas?.find(({ id }) => id === idea.id); if (own) own.text = now; });
+  });
+  requestAnimationFrame(() => grow(text));
+  const remove = h("button", { class: "danger outline", type: "button", onclick: async () => {
+    if (!remove.dataset.sure) {
+      remove.dataset.sure = "1";
+      remove.textContent = "Delete for good";
+      return;
+    }
+    ideas.change("idea deleted", (value) => { value.ideas = (value.ideas ?? []).filter(({ id }) => id !== idea.id); });
+    videos = videos.filter((entry) => entry !== video);
+    location.hash = "#/";
+  } }, "Delete idea");
+  return [h("div", { class: "new card" },
+    h("label", { for: "idea" }, video.script ? "Your idea" : "Your idea, Claude writes the first draft"), text,
+    !video.script && remove)];
 }
 
 /* ---------- one video ---------- */
@@ -253,24 +366,17 @@ function showOverview() {
 async function showVideo(video, tab, mine) {
   const doc = reviews.get(video.id);
   const body = h("div", {}, h("p", { class: "empty" }, "Loading…"));
-  const stagePicker = h("select", {
-    onchange: () => {
-      const stage = { id: stagePicker.value, at: new Date().toISOString() };
-      doc.change(`${video.id}: moved to ${stage.id}`, (value) => { value.stage = stage; });
-    },
-  }, STAGES.map(([id, name]) => h("option", { value: id }, name)));
-  stagePicker.value = stageOf(video);
+  const tabs = tabsOf(video);
 
   showPage(
-    h("header", { class: "top" },
-      h("a", { class: "button icon", href: "#/", "aria-label": "All videos", title: "All videos" }, icon("back")),
-      h("div", {}, h("h1", {}, video.title), h("p", { class: "label" }, details(video)))),
+    h("a", { class: "back", href: "#/" }, icon("back"), "All videos"),
+    h("header", { class: "top" }, h("div", {}, h("h1", {}, video.title), h("p", { class: "label" }, details(video)))),
     h("div", { class: "tools" },
-      h("nav", { class: "segments", "aria-label": "Parts of this video" }, TABS.map(([id, name]) =>
+      h("nav", { class: "segments", "aria-label": "Parts of this video" }, tabs.map(([id, name]) =>
         h("a", { href: `#/${video.id}/${id}`, "aria-current": id === tab ? "page" : null }, name))),
-      h("label", { class: "pickstate" }, "State", stagePicker)),
+      h("div", { class: "pickstate" }, h("span", { class: "label", "aria-hidden": "true" }, "State"), statePicker(video))),
     body);
-  const page = { script: scriptPage, frames: framesPage, video: videoPage }[tab];
+  const page = { idea: ideaPage, script: scriptPage, frames: framesPage, video: videoPage, numbers: numbersPage }[tab];
   try {
     const content = await page(video, doc);
     if (mine !== view) return;
@@ -448,7 +554,7 @@ async function framesPage(video, doc) {
       h("button", { class: "pic", type: "button", "aria-label": `Open shot ${shot.id}`, onclick: () => openBig(index) },
         privateImage(files.get(shot.file), `Shot ${shot.id}`)),
       h("p", { class: "said" }, h("span", {}, String(shot.id)), shot.text),
-      control.choice, control.note);
+      control.note, control.choice);
     tile.update = () => { control.update(); };
     tile.update();
     return tile;
@@ -530,35 +636,206 @@ async function videoPage(video, doc) {
       note)), decision.bar];
 }
 
+/* ---------- numbers from YouTube ---------- */
+
+const FRESH = 30 * 60000;  // older numbers are read again while the page is open
+const GOALS = { stayed: 80, watched: 70 };
+const EXTENSION = "https://github.com/Gjoerk/gjoerk.github.io/tree/main/studio-extension#readme";
+const whole = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 });
+const short = new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 1 });
+const percent = (value, digits = 1) => (value === undefined ? "\u2013" : `${Number(value.toFixed(digits))}%`);
+const count = (value) => (value === undefined ? "\u2013" : whole.format(value));
+const moment = (seconds, exact) => new Date(seconds * 1000).toLocaleString("en-GB", { day: "numeric", month: "short", ...(exact && { hour: "2-digit", minute: "2-digit" }) });
+
+const uploadsOf = (video) => Object.entries(youtube?.value.links ?? {}).filter(([, id]) => id === video.id).map(([upload]) => youtube.value.videos?.[upload]).filter(Boolean);
+const numbersOf = (video) => uploadsOf(video).sort((a, b) => b.published - a.published)[0];
+const stayedOf = ({ stayed }) => (stayed === undefined ? undefined : stayed * 100);
+const watchedOf = (data) => data.averagePercent ?? (data.averageSeconds && data.seconds ? (data.averageSeconds / data.seconds) * 100 : undefined);
+
+// Saves what the extension found, once it is done and only if something is new.
+function keepNumbers() {
+  if (!youtube || !extension || extension.running) return;
+  const fresh = extension.uploads.filter(({ id, public: visible }) => visible && extension.videos[id] && extension.videos[id].at > (youtube.value.videos?.[id]?.at ?? ""));
+  if (!fresh.length) return;
+  const found = Object.fromEntries(fresh.map(({ id, title, published, seconds, comments }) => [id, { title, published, seconds, comments, ...extension.videos[id] }]));
+  youtube.change("YouTube numbers", (value) => { value.videos = { ...value.videos, ...found }; });
+}
+
+function received(state) {
+  extension = state;
+  keepNumbers();
+  redrawNumbers?.();
+  askForNumbers();
+}
+
+function askForNumbers() {
+  if (!youtube || !extension || extension.running || document.hidden) return;
+  if (Date.now() - Math.max(extension.updated, askedAt) < FRESH) return;
+  askedAt = Date.now();
+  numbers.refresh();
+}
+
+function freshness() {
+  if (extension?.running) return extension.progress ? `Reading video ${Math.min(extension.progress.done + 1, extension.progress.total)} of ${extension.progress.total}` : "Opening YouTube Studio";
+  const newest = Object.values(youtube.value.videos ?? {}).map(({ at }) => at).sort().pop();
+  if (!newest) return "No numbers yet";
+  const date = new Date(newest);
+  const time = date.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+  return `Updated ${date.toDateString() === new Date().toDateString() ? "" : `${day(newest)}, `}${time}`;
+}
+
+const refreshButton = () => extension && iconButton("refresh", "Read the numbers again", {
+  class: `icon${extension.running ? " busy" : ""}`,
+  disabled: extension.running,
+  onclick: () => { askedAt = Date.now(); numbers.refresh(); },
+});
+
+// Keeps a part of the page up to date while the extension is reading.
+function live(build) {
+  let node = build();
+  redrawNumbers = () => {
+    if (node.contains(document.activeElement) && document.activeElement.matches("select")) return;
+    const next = build();
+    node.replaceWith(next);
+    node = next;
+  };
+  return node;
+}
+
+const problem = () => extension?.error && !extension.running && h("p", { class: "label error" }, extension.error);
+
+function numberRow(id, data) {
+  const video = videos.find((entry) => entry.id === youtube.value.links?.[id]);
+  const cell = (label, value) => h("div", {}, h("dt", {}, label), h("dd", {}, value));
+  const used = new Set(Object.values(youtube.value.links ?? {}));
+  const choose = () => {
+    const select = h("select", { "aria-label": `Which video is ${data.title}`, onchange: () => {
+      youtube.change("YouTube video linked", (value) => { (value.links ??= {})[id] = select.value; });
+      showOverview();
+    } }, h("option", { value: "" }, "Which video is this?"), videos.filter((entry) => !used.has(entry.id)).map((entry) => h("option", { value: entry.id }, `${entry.label}: ${entry.title}`)));
+    return h("span", { class: "picker" }, select, icon("down"));
+  };
+  return h("li", { class: "row result" },
+    video ? thumb(video) : h("div", { class: "thumb" }),
+    h("div", {}, video ? h("a", { class: "name", href: `#/${video.id}/numbers` }, video.title) : h("p", { class: "name" }, data.title),
+      video ? h("p", { class: "label" }, `Posted ${moment(data.published)}`) : choose()),
+    h("dl", {}, cell("Views", count(data.views)), cell("Stayed", percent(stayedOf(data))), cell("Watched", percent(watchedOf(data), 0)), cell("Likes", count(data.likes))));
+}
+
+function numbersSection() {
+  return live(() => {
+    const list = Object.entries(youtube.value.videos ?? {}).sort(([, a], [, b]) => b.published - a.published);
+    return h("section", { class: "youtube" },
+      h("div", { class: "head" }, h("h2", {}, "YouTube"), h("p", { class: "label", role: "status" }, freshness()), refreshButton()),
+      problem(),
+      list.length > 0 && h("ul", { class: "rows card" }, list.map(([id, data]) => numberRow(id, data))),
+      !extension && !list.length && h("div", { class: "card install" }, h("p", {}, "The numbers come from a small Chrome extension."), h("a", { class: "button outline", href: EXTENSION, target: "_blank", rel: "noopener" }, "How to install it")));
+  });
+}
+
+async function numbersPage(video) {
+  return [live(() => {
+    const data = numbersOf(video);
+    const tile = (label, value, foot) => h("div", { class: "card stat" }, h("p", { class: "label" }, label), h("p", { class: "figure" }, value), h("p", { class: "foot" }, foot || "\u00a0"));
+    const goal = (value, target) => value !== undefined && (value >= target ? [icon("check"), `Goal ${target}%`] : `Goal ${target}%, not yet`);
+    const { curve, retention, sources, views } = data;
+    const [stayed, watched] = [stayedOf(data), watchedOf(data)];
+    const latest = curve?.[curve.length - 1][0];
+    const lastDay = curve && latest - curve[0][0] > 86400 && views - numbers.valueAt(curve, latest - 86400);
+    const end = retention?.[retention.length - 1][0];
+    return h("div", { class: "numbers" },
+      h("div", { class: "head" }, h("p", { class: "label", role: "status" }, freshness()),
+        refreshButton()),
+      problem(),
+      h("div", { class: "stats" },
+        tile("Views", count(views), lastDay ? `${count(lastDay)} in 24 hours` : data.engagedViews !== undefined && `${count(data.engagedViews)} engaged views`),
+        tile("Stayed to watch", percent(stayed), goal(stayed, GOALS.stayed)),
+        tile("Average watched", percent(watched, 0), goal(watched, GOALS.watched)),
+        tile("Watch time", data.averageSeconds === undefined ? "\u2013" : clock(data.averageSeconds), `of ${clock(data.seconds)}`),
+        tile("Likes", count(data.likes), views > 0 && data.likes !== undefined && `${percent((data.likes / views) * 100)} of views`),
+        tile("New subscribers", count(data.subscribers), views > 0 && data.subscribers > 0 && `1 per ${count(views / data.subscribers)} views`),
+        tile("Comments", count(data.comments)),
+        tile("Shares", count(data.shares))),
+      h("section", { class: "card plot" },
+        h("h2", {}, "Still watching"),
+        retention
+          ? [h("p", { class: "label" }, "Above 100% means that people watched this part again."),
+            numbers.lineChart({ points: retention, label: `Share of viewers still watching, ${percent(retention[0][1], 0)} at the start, ${percent(retention[retention.length - 1][1], 0)} at the end`,
+              formatX: clock, formatY: (value) => percent(value, 0), marksX: [0, end / 4, end / 2, (end * 3) / 4, end] }),
+            h("dl", {}, [3, 5, 10, 20, 30, 60].filter((second) => second < end - 5).map((second) => [clock(second), numbers.valueAt(retention, second)]).concat([["End", retention[retention.length - 1][1]]])
+              .map(([when, value]) => h("div", {}, h("dt", {}, when), h("dd", {}, percent(value, 0)))))]
+          : h("p", { class: "label" }, "YouTube shows this up to 2 days after posting.")),
+      curve?.length > 1 && h("section", { class: "card plot" },
+        h("h2", {}, "Views since posting"),
+        numbers.lineChart({ points: curve, label: `Views since posting, ${count(views)} now`, formatX: moment, formatY: (value) => (value < 10000 ? count(value) : short.format(value)), marksX: [curve[0][0], latest] })),
+      sources && h("section", { class: "card plot" },
+        h("h2", {}, "Where viewers came from"),
+        h("dl", { class: "bars" }, sources.map(({ name, share }) => {
+          const bar = h("i", { "aria-hidden": "true" });
+          bar.style.width = `${share * 100}%`;
+          return h("div", {}, h("dt", {}, name), h("dd", {}, percent(share * 100)), bar);
+        }))));
+  })];
+}
+
 /* ---------- start and navigation ---------- */
 
 function route() {
   const mine = ++view;
+  redrawNumbers = null;
   const [id, tab] = location.hash.replace(/^#\/?/, "").split("/");
   const video = videos.find((entry) => entry.id === id);
   flushAll();
-  if (video) showVideo(video, TABS.some(([name]) => name === tab) ? tab : "script", mine);
+  const tabs = video ? tabsOf(video).map(([name]) => name) : [];
+  if (video) showVideo(video, tabs.includes(tab) ? tab : tabs[0], mine);
+  else if (id === "new") showNew();
   else showOverview();
   window.scrollTo(0, 0);
 }
 
+async function load() {
+  const [list, thumbs, sent, measured] = await Promise.all([
+    store.readJson("videos.json"), store.listFolder("thumbs"), store.Doc.load(ideaPath, { ideas: [] }, showStatus), store.Doc.load("youtube.json", {}, showStatus)]);
+  const mine = new Map(sent.value.ideas.map((idea) => [idea.id, idea]));
+  const known = new Set(list.videos.map(({ id }) => id));
+  const all = [...sent.value.ideas.filter(({ id }) => !known.has(id)).map(ideaVideo).reverse(), ...list.videos];
+  const answers = await Promise.all(all.map((video) => store.Doc.load(videoPath(video.id, "review.json"), {}, showStatus)));
+  all.forEach((video, index) => {
+    video.thumbSha = thumbs.get(`${video.id}.webp`);
+    video.idea = mine.get(video.id);
+    reviews.set(video.id, answers[index]);
+  });
+  ideas = sent;
+  youtube = measured;
+  videos = all;
+  keepNumbers();
+  loadedAt = Date.now();
+}
+
 async function start() {
   showPage(h("p", { class: "empty" }, "Loading…"));
-  const [list, thumbs] = await Promise.all([store.readJson("videos.json"), store.listFolder("thumbs")]);
-  await Promise.all(list.videos.map(async (video) => {
-    video.thumbSha = thumbs.get(`${video.id}.webp`);
-    reviews.set(video.id, await store.Doc.load(videoPath(video.id, "review.json"), {}, showStatus));
-  }));
-  videos = list.videos;
+  await load();
   route();
+  numbers.connect(received);
 }
+
+// Coming back to the overview shows what Claude added in the meantime.
+document.addEventListener("visibilitychange", async () => {
+  const onOverview = () => videos && !videos.some(({ id }) => location.hash.startsWith(`#/${id}/`)) && location.hash !== "#/new";
+  if (document.hidden || !onOverview() || unsaved().length || Date.now() - loadedAt < 60000) return;
+  loadedAt = Date.now();
+  await load().catch(() => {});
+  if (onOverview() && store.hasKey()) showOverview();
+});
+
+setInterval(askForNumbers, 60000);
 
 const today = new Date();
 document.documentElement.dataset.accent = ACCENTS[Math.floor((today - today.getTimezoneOffset() * 60000) / 86400000) % ACCENTS.length];
 
 window.addEventListener("hashchange", () => { if (videos) route(); });
 window.addEventListener("beforeunload", (event) => {
-  if ([...reviews.values()].some((doc) => doc.dirty)) { flushAll(); event.preventDefault(); }
+  if (unsaved().length) { flushAll(); event.preventDefault(); }
 });
 
 if (store.hasKey()) {
