@@ -111,29 +111,31 @@ label { color: var(--ink-3); font-size: .8125rem; font-weight: 450; }
 
 /* overview: tiles for what is waiting, rows for the rest */
 .tiles { display: grid; grid-template-columns: 1fr 1fr; grid-auto-rows: minmax(var(--row), auto); gap: .625rem; }
-.tile { grid-column: span 2; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 1rem; padding: 1.125rem; color: var(--ink); text-decoration: none; transition: background-color .2s var(--ease), transform .3s var(--spring); }
+/* the picture column has a set width: Safari on the iPhone sized it by the file, over the text */
+.tile { --pic: calc((var(--row) - 2.25rem) * 9 / 16); grid-column: span 2; display: grid; grid-template-columns: minmax(0, 1fr) var(--pic); gap: 1rem; padding: 1.125rem; color: var(--ink); text-decoration: none; transition: background-color .2s var(--ease), transform .3s var(--spring); }
 a.tile:hover { background-color: var(--raised); }
 a.tile:active { background-color: var(--press); transform: scale(.98); }
 .tile > div:first-child { display: flex; flex-direction: column; }
 .tile .name { margin: .25rem 0 1rem; font-size: 1.0625rem; font-weight: 550; letter-spacing: -.015em; line-height: 1.3; text-wrap: balance; }
 .tile .foot { margin-top: auto; font-size: .8125rem; color: var(--ink-2); }
-.tile .thumb { height: calc(var(--row) - 2.25rem); border-radius: var(--r-in); }
-.tile.hero { grid-row: span 2; background: var(--acc); color: var(--acc-ink); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .28); outline-color: var(--ink); }
+.tile .thumb { width: var(--pic); align-self: start; border-radius: var(--r-in); }
+.tile.hero { --pic: calc((2 * var(--row) - 1.625rem) * 9 / 16); grid-row: span 2; background: var(--acc); color: var(--acc-ink); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .28); outline-color: var(--ink); }
 .tile.hero:hover, .tile.hero:active { background: var(--acc); }
 .tile.hero .label, .tile.hero .foot { color: inherit; }
 .tile.hero .name { margin-top: .375rem; font-size: 1.875rem; font-weight: 540; letter-spacing: -.034em; line-height: 1.08; }
 .tile.hero .foot { font-size: .9375rem; font-weight: 550; display: flex; align-items: center; gap: .5rem; }
-.tile.hero .thumb { height: calc(2 * var(--row) - 1.625rem); }
 .tile .figure { margin-top: auto; font-size: 2.75rem; font-weight: 480; letter-spacing: -.05em; line-height: 1; font-variant-numeric: tabular-nums; }
 .tile .figure + .foot { margin-top: .25rem; }
-.tile.half { grid-column: span 1; }
+.tile.half { grid-column: span 1; grid-template-columns: minmax(0, 1fr); }
 .first .tile { animation: puff .5s var(--spring-soft) backwards; }
 .first .tile:nth-child(2) { animation-delay: .05s; }
 .first .tile:nth-child(3) { animation-delay: .1s; }
 .first .tile:nth-child(4) { animation-delay: .15s; }
 .first .tile:nth-child(5) { animation-delay: .2s; }
 
-.thumb { flex: none; aspect-ratio: 9 / 16; overflow: hidden; background: var(--press); }
+.thumb, .pic, .poster { position: relative; aspect-ratio: 9 / 16; overflow: hidden; }
+.thumb img, .pic img, .poster img { position: absolute; inset: 0; }  /* the file never sets the size */
+.thumb { flex: none; background: var(--press); }
 .thumb img { width: 100%; height: 100%; object-fit: cover; animation: fade .3s var(--ease); }
 
 .rows { padding: .5rem; }
@@ -195,7 +197,7 @@ a.tile:active { background-color: var(--press); transform: scale(.98); }
 /* first frames */
 .frames { display: grid; grid-template-columns: 1fr 1fr; gap: .625rem; }
 .frame { display: flex; flex-direction: column; padding: .5rem; }
-.pic { width: 100%; min-height: 0; padding: 0; aspect-ratio: 9 / 16; overflow: hidden; border-radius: var(--r-in); background: var(--press); }
+.pic { width: 100%; min-height: 0; padding: 0; border-radius: var(--r-in); background: var(--press); }
 .pic img { width: 100%; height: 100%; object-fit: cover; animation: fade .3s var(--ease); }
 .frame .said { flex: 1; padding: .625rem .375rem; color: var(--ink-2); font-size: .875rem; line-height: 1.4; }
 .frame .said span { margin-right: .375rem; color: var(--ink-3); font-variant-numeric: tabular-nums; }
@@ -214,7 +216,7 @@ dialog[open] { animation: open .38s var(--snap); }
 @keyframes open { from { opacity: 0; transform: translateY(.75rem) scale(.94); } }
 .big { height: 100%; display: grid; grid-template-rows: minmax(0, 1fr) auto; gap: .875rem; padding: calc(.75rem + env(safe-area-inset-top)) 1rem calc(1rem + env(safe-area-inset-bottom)); }
 .big > img { place-self: center; max-width: 100%; max-height: 100%; min-height: 0; border-radius: var(--r); }
-.big .close { position: absolute; top: calc(.75rem + env(safe-area-inset-top)); right: 1rem; background: color-mix(in srgb, var(--raised) 84%, transparent); backdrop-filter: blur(20px) saturate(160%); color: var(--ink); }
+.big .close { position: absolute; top: calc(.75rem + env(safe-area-inset-top)); right: 1rem; background: color-mix(in srgb, var(--raised) 84%, transparent); -webkit-backdrop-filter: blur(20px) saturate(160%); backdrop-filter: blur(20px) saturate(160%); color: var(--ink); }
 .big .under { display: grid; gap: .75rem; width: min(100%, 32rem); margin: 0 auto; }
 .big .under p { text-align: center; text-wrap: balance; }
 .big .under p .label { display: block; }
@@ -225,7 +227,7 @@ kbd { padding: .125rem .375rem; border-radius: .375rem; box-shadow: inset 0 0 0 
 
 /* finished video */
 .final { display: grid; gap: .625rem; }
-.final .poster { aspect-ratio: 9 / 16; overflow: hidden; border-radius: var(--r); background: var(--surface); }
+.final .poster { border-radius: var(--r); background: var(--surface); }
 .final .poster img { width: 100%; height: 100%; object-fit: cover; }
 .final .card { display: flex; flex-direction: column; align-items: start; gap: .5rem; padding: 1.125rem; }
 .final .figure { font-size: 2.75rem; font-weight: 480; letter-spacing: -.05em; line-height: 1; font-variant-numeric: tabular-nums; }
@@ -286,7 +288,7 @@ dd { font-weight: 500; font-variant-numeric: tabular-nums; }
 .bars i { grid-column: 1 / -1; min-width: .25rem; height: .5rem; border-radius: 0 .25rem .25rem 0; background: var(--acc); }
 
 /* the decision, always within thumb reach */
-.decide { position: fixed; z-index: 4; bottom: calc(1rem + env(safe-area-inset-bottom)); left: 50%; translate: -50% 0; display: flex; align-items: center; gap: .75rem; width: min(calc(100vw - 2rem), 34rem); padding: .5rem .5rem .5rem 1.25rem; border-radius: 2rem; background: color-mix(in srgb, var(--raised) 84%, transparent); backdrop-filter: blur(22px) saturate(160%); box-shadow: inset 0 0 0 1px var(--line-2), 0 1rem 3rem rgba(0, 0, 0, .5); animation: rise .38s .05s var(--snap) backwards; }
+.decide { position: fixed; z-index: 4; bottom: calc(1rem + env(safe-area-inset-bottom)); left: 50%; translate: -50% 0; display: flex; align-items: center; gap: .75rem; width: min(calc(100vw - 2rem), 34rem); padding: .5rem .5rem .5rem 1.25rem; border-radius: 2rem; background: color-mix(in srgb, var(--raised) 84%, transparent); -webkit-backdrop-filter: blur(22px) saturate(160%); backdrop-filter: blur(22px) saturate(160%); box-shadow: inset 0 0 0 1px var(--line-2), 0 1rem 3rem rgba(0, 0, 0, .5); animation: rise .38s .05s var(--snap) backwards; }
 .decide p { display: flex; align-items: center; gap: .5rem; flex: 1; color: var(--ink-2); font-size: .9375rem; line-height: 1.3; font-variant-numeric: tabular-nums; }
 .decide button { border-radius: 2rem; white-space: nowrap; }
 .decide svg { color: var(--acc-text); animation: pop .3s var(--spring); }
@@ -320,7 +322,8 @@ dd { font-weight: 500; font-variant-numeric: tabular-nums; }
   .add { width: var(--tap); padding: 0; }
   .add span { display: none; }
   .tile.hero .name { font-size: 1.5rem; }
-  .tile.hero .thumb { height: auto; width: 7rem; align-self: center; }
+  .tile.hero { --pic: 7rem; }
+  .tile.hero .thumb { align-self: center; }
 }
 @media (max-width: 47.99rem) {
   .segments { width: 100%; overflow-x: auto; scrollbar-width: none; }
@@ -329,6 +332,7 @@ dd { font-weight: 500; font-variant-numeric: tabular-nums; }
   .big { padding-top: calc(4.25rem + env(safe-area-inset-top)); }  /* the picture stays clear of the close button */
   .final .poster { max-width: 14rem; }
 }
+@media (pointer: coarse) { textarea, input, .picker select, .note { font-size: 1rem; } }  /* the iPhone zooms in on smaller fields */
 @media (hover: hover) and (min-width: 48rem) { .keys { display: flex; } }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after, ::backdrop { animation-duration: .01ms !important; animation-delay: 0s !important; transition-duration: .01ms !important; }
