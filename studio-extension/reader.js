@@ -96,6 +96,22 @@
     comments: Number(video.publicMetrics?.commentCount ?? 0),
   }));
 
+  // The realtime report: views per video, for each of the last 60 minutes and 48 hours.
+  function realtime(answer) {
+    const table = (name) => {
+      const { dimensionColumns: [ids, times], metricColumns: [views] } = answer.results.find(({ key }) => key.endsWith(name)).value.resultTable;
+      const from = Math.min(...times.timestamps.values) / 1000;
+      const list = {};
+      const size = name.startsWith("MINUTELY") ? 60 : 3600;
+      ids.strings.values.forEach((id, index) => {
+        (list[id] ??= [])[(times.timestamps.values[index] / 1000 - from) / size] = views.counts.values[index];
+      });
+      return { from, list };
+    };
+    const [minutes, hours] = [table("MINUTELY_PER_VIDEO"), table("HOURLY_PER_VIDEO")];
+    return { minutesFrom: minutes.from, hoursFrom: hours.from, minutes: minutes.list, hours: hours.list };
+  }
+
   const post = (message) => window.postMessage({ from: "studio-numbers", ...message }, location.origin);
   const videoOf = (path) => path.match(/^\/video\/([\w-]+)\/analytics/)?.[1];
 
@@ -105,6 +121,8 @@
       if (/\/list_creator_videos/.test(address)) {
         const list = uploads(JSON.parse(text));
         if (list.length) post({ uploads: list });
+      } else if (/\/yta_web\/join/.test(address)) {
+        if (/explore_type=LATEST_ACTIVITY/.test(location.search) && /entity_type=CHANNEL/.test(location.search) && text.includes("MINUTELY_PER_VIDEO")) post({ live: realtime(JSON.parse(text)) });
       } else if (/\/browse/.test(address)) {
         const video = videoOf(before);
         if (!video || video !== videoOf(location.pathname)) return;
@@ -118,7 +136,7 @@
     }
   }
 
-  const wanted = (address) => /\/youtubei\/v1\/(browse|creator\/list_creator_videos)/.test(address);
+  const wanted = (address) => /\/youtubei\/v1\/(browse|yta_web\/join|creator\/list_creator_videos)/.test(address);
 
   const { fetch } = window;
   window.fetch = async function (...args) {
