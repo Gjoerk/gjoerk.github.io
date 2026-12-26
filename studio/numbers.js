@@ -4,6 +4,7 @@ const post = (type) => window.postMessage({ to: "studio-numbers", type }, locati
 let listener = null;
 
 export const refresh = () => post("refresh");
+export const refreshLive = () => post("live");
 
 // Calls back with the extension's state now and whenever it changes.
 export function connect(onState) {
@@ -30,6 +31,11 @@ function steps(max) {
   return Array.from({ length: Math.ceil(max / step - 1e-9) + 1 }, (_, index) => index * step);
 }
 
+function bar(center, top, width, bottom) {
+  const [left, right, r] = [center - width / 2, center + width / 2, Math.min(4, width / 2, bottom - top)];
+  return draw("path", { class: "bar", d: `M${left} ${bottom}V${top + r}Q${left} ${top} ${left + r} ${top}H${right - r}Q${right} ${top} ${right} ${top + r}V${bottom}Z` });
+}
+
 // Height of the line at one place, between two measured points if needed.
 export function valueAt(points, x) {
   const next = points.findIndex(([at]) => at >= x);
@@ -39,8 +45,8 @@ export function valueAt(points, x) {
   return y0 + ((y1 - y0) * (x - x0)) / (x1 - x0);
 }
 
-// One line with a filled area. Pointer or arrow keys show the value at any place.
-export function lineChart({ points, label, formatX, formatY, marksX }) {
+// One line with a filled area, or bars. Pointer or arrow keys show the value at any place.
+export function chart({ points, bars = false, height = 220, label, formatX, formatY, marksX }) {
   const box = document.createElement("div");
   box.className = "chart";
   box.tabIndex = 0;
@@ -49,16 +55,16 @@ export function lineChart({ points, label, formatX, formatY, marksX }) {
   const tip = document.createElement("p");
   tip.className = "tip";
   tip.hidden = true;
-  const height = 220;
   const [first, last] = [points[0][0], points[points.length - 1][0]];
-  const levels = steps(Math.max(...points.map(([, y]) => y)));
+  const levels = steps(Math.max(1, ...points.map(([, y]) => y)));
   const top = levels[levels.length - 1];
   let show = () => {};
   let at = points.length - 1;
 
   function paint(width) {
     const edge = { left: 0, right: 48, top: 12, bottom: 28 };
-    const x = (value) => edge.left + ((value - first) / (last - first || 1)) * (width - edge.left - edge.right);
+    const slot = bars ? (width - edge.left - edge.right) / points.length : 0;  // room for one bar
+    const x = (value) => edge.left + slot / 2 + ((value - first) / (last - first || 1)) * (width - edge.left - edge.right - slot);
     const y = (value) => height - edge.bottom - (value / top) * (height - edge.top - edge.bottom);
     const path = points.map(([a, b], index) => `${index ? "L" : "M"}${x(a).toFixed(1)} ${y(b).toFixed(1)}`).join("");
     const cross = draw("line", { class: "cross", y1: edge.top, y2: height - edge.bottom, visibility: "hidden" });
@@ -68,17 +74,18 @@ export function lineChart({ points, label, formatX, formatY, marksX }) {
         draw("line", { class: "grid", x1: edge.left, x2: width - edge.right, y1: y(level), y2: y(level) }),
         draw("text", { x: width, y: y(level) + 4, "text-anchor": "end" }, formatY(level)),
       ]),
-      ...marksX.map((mark, index) => draw("text", { x: x(mark), y: height - 6, "text-anchor": index === 0 ? "start" : index === marksX.length - 1 ? "end" : "middle" }, formatX(mark))),
-      draw("path", { class: "area", d: `${path}L${x(last).toFixed(1)} ${y(0)}L${x(first).toFixed(1)} ${y(0)}Z` }),
-      draw("path", { class: "curve", d: path }), cross, dot);
+      ...marksX.map((mark, index) => draw("text", { x: x(mark), y: height - 6, "text-anchor": index === 0 && !bars ? "start" : index === marksX.length - 1 && !bars ? "end" : "middle" }, formatX(mark))),
+      ...(bars ? points.map(([a, b]) => bar(x(a), y(b), Math.max(1, slot - 2), y(0))) : [
+        draw("path", { class: "area", d: `${path}L${x(last).toFixed(1)} ${y(0)}L${x(first).toFixed(1)} ${y(0)}Z` }),
+        draw("path", { class: "curve", d: path })]), cross, dot);
     show = (index) => {
       at = Math.max(0, Math.min(points.length - 1, index));
       const [a, b] = points[at];
       for (const name of ["x1", "x2"]) cross.setAttribute(name, x(a));
       dot.setAttribute("cx", x(a));
       dot.setAttribute("cy", y(b));
+      if (!bars) dot.setAttribute("visibility", "visible");
       cross.setAttribute("visibility", "visible");
-      dot.setAttribute("visibility", "visible");
       const value = document.createElement("b");
       value.textContent = formatY(b);
       tip.replaceChildren(value, ` ${formatX(a, true)}`);
@@ -91,7 +98,7 @@ export function lineChart({ points, label, formatX, formatY, marksX }) {
       dot.setAttribute("visibility", "hidden");
     };
     svg.addEventListener("pointermove", (event) => {
-      const place = first + ((event.clientX - svg.getBoundingClientRect().left - edge.left) / (width - edge.left - edge.right)) * (last - first);
+      const place = first + ((event.clientX - svg.getBoundingClientRect().left - edge.left - slot / 2) / (width - edge.left - edge.right - slot)) * (last - first);
       show(points.reduce((best, [a], index) => (Math.abs(a - place) < Math.abs(points[best][0] - place) ? index : best), 0));
     });
     svg.addEventListener("pointerleave", hide);

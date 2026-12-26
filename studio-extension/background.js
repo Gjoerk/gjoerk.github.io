@@ -1,4 +1,4 @@
-// Opens the statistics of every public video in a background tab, one after the other, and keeps the
+// Opens the realtime report and the statistics of every public video in a background tab, and keeps the
 // numbers that reader.js finds there. Everything stays in this browser until the studio page asks for it.
 const STUDIO = "https://studio.youtube.com";
 const SITE = "https://gabrielschwarz.com/studio/";
@@ -8,13 +8,13 @@ const PAGES = [
   ["hub_engagement", "engagedViews"],
 ];
 
-let running = null;     // the refresh that is going on
+let running = "";       // "all" or "live" while a refresh is going on
 let progress = null;    // { done, total }
 let waiting = null;     // { tab, check, resolve } for the page that is loading
 
 const pause = (time) => new Promise((resolve) => setTimeout(resolve, time));
-const load = async () => ({ uploads: [], videos: {}, updated: 0, error: "", ...(await chrome.storage.local.get(["uploads", "videos", "updated", "error"])) });
-const state = async () => ({ ...(await load()), running: Boolean(running), progress });
+const load = async () => ({ uploads: [], videos: {}, live: null, channel: "", updated: 0, error: "", ...(await chrome.storage.local.get(["uploads", "videos", "live", "channel", "updated", "error"])) });
+const state = async () => ({ ...(await load()), version: chrome.runtime.getManifest().version, running, progress });
 
 async function announce() {
   const message = { type: "state", state: await state() };
@@ -40,6 +40,7 @@ async function found(message, tab) {
       for (const upload of message.uploads) own.set(upload.id, upload);
       data.uploads = [...own.values()].sort((a, b) => b.published - a.published);
     }
+    if (message.live) data.live = { at, ...message.live };
     if (message.video) {
       const { published } = data.uploads.find(({ id }) => id === message.video) ?? {};
       const start = message.numbers.curve?.[0]?.[0];
@@ -80,13 +81,25 @@ async function channelOf(tab) {
   throw new Error("YouTube Studio did not open. Sign in at studio.youtube.com in this browser, then refresh.");
 }
 
-async function refresh() {
+const readLive = (tab, channel) => visit(tab,
+  `${STUDIO}/channel/${channel}/explore?entity_type=CHANNEL&entity_id=${channel}&time_period=4_weeks&explore_type=LATEST_ACTIVITY`,
+  (message) => Boolean(message.live));
+
+async function refresh(kind) {
   await closeLeftover();
-  const tab = await chrome.tabs.create({ url: STUDIO, active: false });
+  const known = (await load()).channel;
+  const tab = await chrome.tabs.create({ url: kind === "live" && known ? "about:blank" : STUDIO, active: false });
   await chrome.storage.session.set({ tab: tab.id });
   const missed = [];
   try {
+    if (kind === "live" && known) {
+      if (!await readLive(tab, known)) throw new Error("YouTube Studio did not show the last 60 minutes. Check that you are signed in at studio.youtube.com.");
+      await save((data) => { data.error = ""; });
+      return;
+    }
     const channel = await channelOf(tab);
+    await save((data) => { data.channel = channel; });
+    if (!await readLive(tab, channel)) missed.push("the last 60 minutes");
     let uploads = [];
     const listed = await visit(tab, `${STUDIO}/channel/${channel}/videos/short`, (message) => {
       if (message.uploads) uploads = message.uploads;
@@ -120,16 +133,18 @@ async function closeLeftover() {
   if (tab) await chrome.tabs.remove(tab).catch(() => {});
 }
 
-function start() {
-  running ??= refresh()
+function start(kind) {
+  if (running) return;
+  running = kind;
+  refresh(kind)
     .catch((error) => save((data) => { data.error = /No tab with id/.test(error.message) ? "The YouTube tab was closed before all numbers were read." : error.message; }))
-    .finally(() => { running = null; progress = null; waiting = null; return announce(); });
+    .finally(() => { running = ""; progress = null; waiting = null; return announce(); });
 }
 
 chrome.runtime.onMessage.addListener((message, sender, answer) => {
   if (message.type === "found" && sender.origin === STUDIO) found(message, sender.tab?.id);
-  if ((message.type === "get" || message.type === "refresh") && sender.url?.startsWith(SITE)) {
-    if (message.type === "refresh") start();
+  if (["get", "refresh", "live"].includes(message.type) && sender.url?.startsWith(SITE)) {
+    if (message.type !== "get") start(message.type === "live" ? "live" : "all");
     state().then(answer);
     return true;
   }

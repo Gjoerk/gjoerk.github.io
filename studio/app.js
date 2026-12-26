@@ -1,5 +1,5 @@
-import * as store from "./store.js";
-import * as numbers from "./numbers.js";
+import * as store from "./store.js?v=4";
+import * as numbers from "./numbers.js?v=4";
 
 const app = document.getElementById("app");
 const toast = document.getElementById("toast");
@@ -28,6 +28,8 @@ const ICONS = {
   check: "m4.5 10.5 3.5 3.5 7.5-8",
   note: "M4 4.5h12v8.5H9.5L6 16v-3H4z",
   undo: "M7.5 4.5 4 8l3.5 3.5M4 8h7.5a4 4 0 0 1 0 8H8",
+  up: "M10 15.5v-11M5.5 9 10 4.5 14.5 9",
+  drop: "M10 4.5v11M5.5 11l4.5 4.5 4.5-4.5",
   refresh: "M15.5 8A6 6 0 1 0 16 11.5M16 4.5V8h-3.5",
   logout: "M8 3.5H4.5v13H8M12.5 6.5 16 10l-3.5 3.5M16 10H8",
 };
@@ -38,7 +40,8 @@ let ideas = null;             // Doc with the ideas sent from this page
 let youtube = null;           // Doc with the numbers from YouTube Studio and which upload is which video
 let extension = null;         // what the Chrome extension last said, null without it
 let redrawNumbers = null;     // draws the numbers on screen again
-let askedAt = 0;              // when this page last asked for fresh numbers
+let askedAt = 0;              // when this page last asked for all numbers
+let askedLiveAt = 0;          // and when only for the last 60 minutes
 let loadedAt = 0;
 const DRAFT = "studio.idea";  // an idea that is not sent yet survives closing the page
 let drawn = -1;               // the page change that is on screen, so a redraw does not animate
@@ -638,12 +641,17 @@ async function videoPage(video, doc) {
 
 /* ---------- numbers from YouTube ---------- */
 
-const FRESH = 30 * 60000;  // older numbers are read again while the page is open
+// older numbers are read again while the page is open
+const FRESH = 30 * 60000;
+const FRESH_LIVE = 10 * 60000;
+const DAY = 86400000;
+const TRACKED = ["views", "engagedViews", "stayed", "averagePercent", "averageSeconds", "likes", "comments", "shares", "subscribers"];
 const GOALS = { stayed: 80, watched: 70 };
 const EXTENSION = "https://github.com/Gjoerk/gjoerk.github.io/tree/main/studio-extension#readme";
 const whole = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 });
 const short = new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 1 });
 const percent = (value, digits = 1) => (value === undefined ? "\u2013" : `${Number(value.toFixed(digits))}%`);
+const points = (value) => String(Number(value.toFixed(1)));  // difference between two percentages
 const count = (value) => (value === undefined ? "\u2013" : whole.format(value));
 const moment = (seconds, exact) => new Date(seconds * 1000).toLocaleString("en-GB", { day: "numeric", month: "short", ...(exact && { hour: "2-digit", minute: "2-digit" }) });
 
@@ -652,13 +660,91 @@ const numbersOf = (video) => uploadsOf(video).sort((a, b) => b.published - a.pub
 const stayedOf = ({ stayed }) => (stayed === undefined ? undefined : stayed * 100);
 const watchedOf = (data) => data.averagePercent ?? (data.averageSeconds && data.seconds ? (data.averageSeconds / data.seconds) * 100 : undefined);
 
+// Earlier readings, so that changes can be shown: about one an hour for three days, then one a day.
+function remember(data) {
+  const history = data.history ?? [];
+  const now = Date.parse(data.at);
+  const last = history[history.length - 1];
+  if (last && now - Date.parse(last.at) < 55 * 60000) return history;
+  const kept = history.filter(({ at }, index) => now - Date.parse(at) < 3 * DAY || at.slice(0, 10) !== history[index - 1]?.at.slice(0, 10));
+  return [...kept, Object.fromEntries(["at", ...TRACKED].filter((name) => data[name] !== undefined).map((name) => [name, data[name]]))];
+}
+
+// The reading to compare with: the one closest to 24 hours earlier.
+function earlier({ at, history = [] }) {
+  const now = Date.parse(at);
+  const distance = (entry) => Math.abs(now - Date.parse(entry.at) - DAY);
+  return history.filter((entry) => now - Date.parse(entry.at) > 5 * 60000).sort((a, b) => distance(a) - distance(b))[0];
+}
+
+const hourOf = (time) => new Date(time).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+function since(before, at) {
+  const age = Date.parse(at) - Date.parse(before.at);
+  if (Math.abs(age - DAY) < DAY / 6) return "in 24 hours";
+  const sameDay = new Date(before.at).toDateString() === new Date().toDateString();
+  return `since ${sameDay ? "" : `${day(before.at)}, `}${hourOf(before.at)}`;
+}
+
+// An arrow with the difference. `write` turns the size of the difference into text.
+function change(now, before, write = count, after = "") {
+  if (now === undefined || before === undefined) return null;
+  const size = write(Math.abs(now - before));
+  if (!/[1-9]/.test(size)) return h("span", { class: "change-by" }, after ? `No change ${after}` : "\u00b10");
+  const up = now > before;
+  return h("span", { class: `change-by ${up ? "up" : "down"}` }, icon(up ? "up" : "drop"), h("span", { class: "hidden" }, up ? "up " : "down "), `${size}${after && ` ${after}`}`);
+}
+
+/* the last 60 minutes */
+
+function liveNow() {
+  const [saved, fresh] = [youtube.value.live, extension?.live];
+  return fresh && fresh.at > (saved?.at ?? "") ? fresh : saved;
+}
+
+// Views of one video or of all together, and those of the hour before. Studio gives the hour before
+// only in full clock hours, so that one is an estimate.
+function lastHour(id) {
+  const live = liveNow();
+  if (!live) return null;
+  const add = (lists, length) => Array.from({ length }, (_, index) => lists.reduce((sum, list) => sum + (list?.[index] ?? 0), 0));
+  const minutes = add(id ? [live.minutes[id]] : Object.values(live.minutes), 60);
+  const hours = add(id ? [live.hours[id]] : Object.values(live.hours), 48);
+  const from = live.minutesFrom - 3600;
+  const before = hours.reduce((sum, views, index) => {
+    const start = live.hoursFrom + index * 3600;
+    return sum + views * (Math.max(0, Math.min(start + 3600, from + 3600) - Math.max(start, from)) / 3600);
+  }, 0);
+  return { from: live.minutesFrom, minutes, views: minutes.reduce((sum, views) => sum + views, 0), before: Math.round(before) };
+}
+
+function liveCard(id) {
+  const hour = lastHour(id);
+  if (!hour) return null;
+  const { from, minutes, views, before } = hour;
+  const time = (seconds) => hourOf(seconds * 1000);
+  return h("section", { class: "card plot live" },
+    h("div", {},
+      h("h2", {}, "Last 60 minutes"),
+      h("p", { class: "figure" }, count(views)),
+      h("p", { class: "foot" }, plural(views, "view").replace(/^\d+ /, ""), ` from ${time(from)} to ${time(from + 3600)}`),
+      h("p", { class: "foot" }, change(views, before, (size) => `about ${count(size)}`, "vs the hour before"))),
+    numbers.chart({ points: minutes.map((value, index) => [from + index * 60, value]), bars: true, height: 160, label: `Views per minute, ${count(views)} in the last 60 minutes`,
+      formatX: time, formatY: count, marksX: [10, 30, 50].map((minute) => from + minute * 60) }));
+}
+
 // Saves what the extension found, once it is done and only if something is new.
 function keepNumbers() {
   if (!youtube || !extension || extension.running) return;
+  const { live } = extension;
+  // Studio's realtime report renews itself all the time, so not every step is saved
+  if (live && Date.parse(live.at) - Date.parse(youtube.value.live?.at ?? 0) > 5 * 60000) youtube.change("YouTube numbers", (value) => { value.live = live; });
   const fresh = extension.uploads.filter(({ id, public: visible }) => visible && extension.videos[id] && extension.videos[id].at > (youtube.value.videos?.[id]?.at ?? ""));
   if (!fresh.length) return;
   const found = Object.fromEntries(fresh.map(({ id, title, published, seconds, comments }) => [id, { title, published, seconds, comments, ...extension.videos[id] }]));
-  youtube.change("YouTube numbers", (value) => { value.videos = { ...value.videos, ...found }; });
+  youtube.change("YouTube numbers", (value) => {
+    value.videos ??= {};
+    for (const [id, data] of Object.entries(found)) value.videos[id] = { ...data, history: remember({ ...data, history: value.videos[id]?.history }) };
+  });
 }
 
 function received(state) {
@@ -670,24 +756,29 @@ function received(state) {
 
 function askForNumbers() {
   if (!youtube || !extension || extension.running || document.hidden) return;
-  if (Date.now() - Math.max(extension.updated, askedAt) < FRESH) return;
-  askedAt = Date.now();
-  numbers.refresh();
+  const now = Date.now();
+  if (now - Math.max(extension.updated, askedAt) >= FRESH) {
+    askedAt = askedLiveAt = now;
+    numbers.refresh();
+  } else if (extension.version && now - Math.max(Date.parse(extension.live?.at ?? 0), askedLiveAt) >= FRESH_LIVE) {
+    askedLiveAt = now;
+    numbers.refreshLive();
+  }
 }
 
 function freshness() {
+  if (extension?.running === "live") return "Reading the last 60 minutes";
   if (extension?.running) return extension.progress ? `Reading video ${Math.min(extension.progress.done + 1, extension.progress.total)} of ${extension.progress.total}` : "Opening YouTube Studio";
-  const newest = Object.values(youtube.value.videos ?? {}).map(({ at }) => at).sort().pop();
+  const newest = [...Object.values(youtube.value.videos ?? {}), liveNow()].filter(Boolean).map(({ at }) => at).sort().pop();
   if (!newest) return "No numbers yet";
   const date = new Date(newest);
-  const time = date.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
-  return `Updated ${date.toDateString() === new Date().toDateString() ? "" : `${day(newest)}, `}${time}`;
+  return `Updated ${date.toDateString() === new Date().toDateString() ? "" : `${day(newest)}, `}${hourOf(date)}`;
 }
 
 const refreshButton = () => extension && iconButton("refresh", "Read the numbers again", {
   class: `icon${extension.running ? " busy" : ""}`,
-  disabled: extension.running,
-  onclick: () => { askedAt = Date.now(); numbers.refresh(); },
+  disabled: Boolean(extension.running),
+  onclick: () => { askedAt = askedLiveAt = Date.now(); numbers.refresh(); },
 });
 
 // Keeps a part of the page up to date while the extension is reading.
@@ -702,11 +793,16 @@ function live(build) {
   return node;
 }
 
-const problem = () => extension?.error && !extension.running && h("p", { class: "label error" }, extension.error);
+const problem = () => [
+  extension?.error && !extension.running && h("p", { class: "label error" }, extension.error),
+  extension && !extension.version && h("div", { class: "card install" }, h("p", {}, "The last 60 minutes need the new version of the extension."), h("a", { class: "button outline", href: EXTENSION, target: "_blank", rel: "noopener" }, "How to update it")),
+];
 
 function numberRow(id, data) {
   const video = videos.find((entry) => entry.id === youtube.value.links?.[id]);
-  const cell = (label, value) => h("div", {}, h("dt", {}, label), h("dd", {}, value));
+  const cell = (label, value, changed) => h("div", {}, h("dt", {}, label), h("dd", {}, value), h("dd", {}, changed));
+  const before = earlier(data);
+  const hour = lastHour(id);
   const used = new Set(Object.values(youtube.value.links ?? {}));
   const choose = () => {
     const select = h("select", { "aria-label": `Which video is ${data.title}`, onchange: () => {
@@ -718,8 +814,13 @@ function numberRow(id, data) {
   return h("li", { class: "row result" },
     video ? thumb(video) : h("div", { class: "thumb" }),
     h("div", {}, video ? h("a", { class: "name", href: `#/${video.id}/numbers` }, video.title) : h("p", { class: "name" }, data.title),
-      video ? h("p", { class: "label" }, `Posted ${moment(data.published)}`) : choose()),
-    h("dl", {}, cell("Views", count(data.views)), cell("Stayed", percent(stayedOf(data))), cell("Watched", percent(watchedOf(data), 0)), cell("Likes", count(data.likes))));
+      video ? h("p", { class: "label" }, `Posted ${moment(data.published)}${before ? `, change ${since(before, data.at)}` : ""}`) : choose()),
+    h("dl", {},
+      cell("60 min", hour ? count(hour.views) : "\u2013", hour && change(hour.views, hour.before)),
+      cell("Views", count(data.views), before && change(data.views, before.views)),
+      cell("Stayed", percent(stayedOf(data)), before && change(stayedOf(data), stayedOf(before), points)),
+      cell("Watched", percent(watchedOf(data), 0), before && change(watchedOf(data), watchedOf({ seconds: data.seconds, ...before }), points)),
+      cell("Likes", count(data.likes), before && change(data.likes, before.likes))));
 }
 
 function numbersSection() {
@@ -728,7 +829,9 @@ function numbersSection() {
     return h("section", { class: "youtube" },
       h("div", { class: "head" }, h("h2", {}, "YouTube"), h("p", { class: "label", role: "status" }, freshness()), refreshButton()),
       problem(),
+      liveCard(),
       list.length > 0 && h("ul", { class: "rows card" }, list.map(([id, data]) => numberRow(id, data))),
+      list.length > 0 && liveNow() && h("p", { class: "label under" }, "60 min is compared with the hour before."),
       !extension && !list.length && h("div", { class: "card install" }, h("p", {}, "The numbers come from a small Chrome extension."), h("a", { class: "button outline", href: EXTENSION, target: "_blank", rel: "noopener" }, "How to install it")));
   });
 }
@@ -736,38 +839,45 @@ function numbersSection() {
 async function numbersPage(video) {
   return [live(() => {
     const data = numbersOf(video);
-    const tile = (label, value, foot) => h("div", { class: "card stat" }, h("p", { class: "label" }, label), h("p", { class: "figure" }, value), h("p", { class: "foot" }, foot || "\u00a0"));
+    const before = earlier(data);
+    const then = before && { seconds: data.seconds, ...before };
+    const by = (read, write) => then && change(read(data), read(then), write, since(before, data.at));
+    const tile = (label, value, changed, foot) => h("div", { class: "card stat" }, h("p", { class: "label" }, label), h("p", { class: "figure" }, value),
+      h("p", { class: "foot" }, changed || "\u00a0"), h("p", { class: "foot" }, foot || "\u00a0"));
+    const id = Object.keys(youtube.value.videos).find((key) => youtube.value.videos[key] === data);
     const goal = (value, target) => value !== undefined && (value >= target ? [icon("check"), `Goal ${target}%`] : `Goal ${target}%, not yet`);
     const { curve, retention, sources, views } = data;
     const [stayed, watched] = [stayedOf(data), watchedOf(data)];
     const latest = curve?.[curve.length - 1][0];
-    const lastDay = curve && latest - curve[0][0] > 86400 && views - numbers.valueAt(curve, latest - 86400);
+    // the curve knows the views of 24 hours ago even without an earlier reading
+    const lastDay = curve && latest - curve[0][0] > 86400 && change(views, numbers.valueAt(curve, latest - 86400), count, "in 24 hours");
     const end = retention?.[retention.length - 1][0];
     return h("div", { class: "numbers" },
       h("div", { class: "head" }, h("p", { class: "label", role: "status" }, freshness()),
         refreshButton()),
       problem(),
+      liveCard(id),
       h("div", { class: "stats" },
-        tile("Views", count(views), lastDay ? `${count(lastDay)} in 24 hours` : data.engagedViews !== undefined && `${count(data.engagedViews)} engaged views`),
-        tile("Stayed to watch", percent(stayed), goal(stayed, GOALS.stayed)),
-        tile("Average watched", percent(watched, 0), goal(watched, GOALS.watched)),
-        tile("Watch time", data.averageSeconds === undefined ? "\u2013" : clock(data.averageSeconds), `of ${clock(data.seconds)}`),
-        tile("Likes", count(data.likes), views > 0 && data.likes !== undefined && `${percent((data.likes / views) * 100)} of views`),
-        tile("New subscribers", count(data.subscribers), views > 0 && data.subscribers > 0 && `1 per ${count(views / data.subscribers)} views`),
-        tile("Comments", count(data.comments)),
-        tile("Shares", count(data.shares))),
+        tile("Views", count(views), lastDay || by((from) => from.views), data.engagedViews !== undefined && `${count(data.engagedViews)} engaged`),
+        tile("Stayed to watch", percent(stayed), by(stayedOf, (size) => `${points(size)} pts`), goal(stayed, GOALS.stayed)),
+        tile("Average watched", percent(watched, 0), by(watchedOf, (size) => `${points(size)} pts`), goal(watched, GOALS.watched)),
+        tile("Watch time", data.averageSeconds === undefined ? "\u2013" : clock(data.averageSeconds), by((from) => from.averageSeconds, (size) => `${size} s`), `of ${clock(data.seconds)}`),
+        tile("Likes", count(data.likes), by((from) => from.likes), views > 0 && data.likes !== undefined && `${percent((data.likes / views) * 100)} of views`),
+        tile("New subscribers", count(data.subscribers), by((from) => from.subscribers), views > 0 && data.subscribers > 0 && `1 per ${count(views / data.subscribers)} views`),
+        tile("Comments", count(data.comments), by((from) => from.comments)),
+        tile("Shares", count(data.shares), by((from) => from.shares))),
       h("section", { class: "card plot" },
         h("h2", {}, "Still watching"),
         retention
           ? [h("p", { class: "label" }, "Above 100% means that people watched this part again."),
-            numbers.lineChart({ points: retention, label: `Share of viewers still watching, ${percent(retention[0][1], 0)} at the start, ${percent(retention[retention.length - 1][1], 0)} at the end`,
+            numbers.chart({ points: retention, label: `Share of viewers still watching, ${percent(retention[0][1], 0)} at the start, ${percent(retention[retention.length - 1][1], 0)} at the end`,
               formatX: clock, formatY: (value) => percent(value, 0), marksX: [0, end / 4, end / 2, (end * 3) / 4, end] }),
             h("dl", {}, [3, 5, 10, 20, 30, 60].filter((second) => second < end - 5).map((second) => [clock(second), numbers.valueAt(retention, second)]).concat([["End", retention[retention.length - 1][1]]])
               .map(([when, value]) => h("div", {}, h("dt", {}, when), h("dd", {}, percent(value, 0)))))]
           : h("p", { class: "label" }, "YouTube shows this up to 2 days after posting.")),
       curve?.length > 1 && h("section", { class: "card plot" },
         h("h2", {}, "Views since posting"),
-        numbers.lineChart({ points: curve, label: `Views since posting, ${count(views)} now`, formatX: moment, formatY: (value) => (value < 10000 ? count(value) : short.format(value)), marksX: [curve[0][0], latest] })),
+        numbers.chart({ points: curve, label: `Views since posting, ${count(views)} now`, formatX: moment, formatY: (value) => (value < 10000 ? count(value) : short.format(value)), marksX: [curve[0][0], latest] })),
       sources && h("section", { class: "card plot" },
         h("h2", {}, "Where viewers came from"),
         h("dl", { class: "bars" }, sources.map(({ name, share }) => {
