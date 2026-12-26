@@ -78,10 +78,23 @@ const clock = (seconds) => `${Math.floor(seconds / 60)}:${String(Math.round(seco
 const day = (iso) => new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
 const videoPath = (id, file) => `videos/${id}/${file}`;
 
+// Browsers without field-sizing need the height of a text field set by hand: when its text changes,
+// when its width changes, and once the font has loaded, because that moves the line breaks.
+const growing = !CSS.supports("field-sizing", "content");
+const widths = new ResizeObserver((entries) => entries.forEach(({ target, contentRect }) => {
+  if (Number(target.dataset.width) === contentRect.width) return;
+  target.dataset.width = contentRect.width;
+  grow(target);
+}));
+if (growing) document.fonts.addEventListener("loadingdone", () => document.querySelectorAll("textarea").forEach(grow));
+
 function grow(area) {
-  if (CSS.supports("field-sizing", "content")) return;
+  if (!growing) return;
+  widths.observe(area);
+  if (!area.offsetWidth) return;  // not on the page yet, the observer calls again
+  area.style.overflow = "hidden";
   area.style.height = "auto";
-  area.style.height = `${area.scrollHeight + 2}px`;
+  area.style.height = `${area.scrollHeight}px`;
 }
 
 let toastTimer = 0;
