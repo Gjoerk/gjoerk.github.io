@@ -1,7 +1,7 @@
 // Draws a poster. The screen and the print file use the same code at different sizes.
-import * as fx from "./fx.js?v=3";
-import * as store from "./store.js?v=3";
-import * as fonts from "./fonts.js?v=3";
+import * as fx from "./fx.js?v=4";
+import * as store from "./store.js?v=4";
+import * as fonts from "./fonts.js?v=4";
 
 export const FORMATS = { "50 × 70 cm": [500, 700], "30 × 40 cm": [300, 400], "A3": [297, 420], "70 × 50 cm": [700, 500], "40 × 30 cm": [400, 300] };
 const LONGEST = 12000;
@@ -261,6 +261,16 @@ export function draw(target, design, ppm, { quickId, skipId } = {}) {
     if (made) place(pen, layer, made, ppm);
   }
   if (finished) target.getContext("2d").drawImage(fx.apply(sheet, design.finish, ppm), 0, 0);
+}
+
+// One layer alone on its sheet (or the background without one), for the picture of the stack.
+export function single(sheet, design, layer) {
+  const ppm = sheet.width / design.w, pen = sheet.getContext("2d");
+  pen.clearRect(0, 0, sheet.width, sheet.height);
+  pen.imageSmoothingQuality = "high";
+  if (!layer) { if (kept.image) pen.drawImage(kept.image, 0, 0, sheet.width, sheet.height); return; }
+  const made = cache.get(layer.id)?.made;
+  if (made) place(pen, { ...layer, blend: "normal" }, made, ppm);
 }
 
 // The print file. bleed: millimetres added on every side for the cutter.

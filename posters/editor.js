@@ -1,8 +1,8 @@
-import * as store from "./store.js?v=3";
-import * as render from "./render.js?v=3";
-import * as fx from "./fx.js?v=3";
-import * as fonts from "./fonts.js?v=3";
-import { h, icon, iconButton, say, dialog, lazy } from "./ui.js?v=3";
+import * as store from "./store.js?v=4";
+import * as render from "./render.js?v=4";
+import * as fx from "./fx.js?v=4";
+import * as fonts from "./fonts.js?v=4";
+import { h, icon, iconButton, say, dialog, lazy } from "./ui.js?v=4";
 
 const clone = (value) => JSON.parse(JSON.stringify(value));
 const makeId = () => Array.from(crypto.getRandomValues(new Uint8Array(6)), (byte) => byte.toString(36).padStart(2, "0")).join("");
@@ -141,8 +141,11 @@ export function redraw() {
     }
     ui.percent.textContent = `${Math.round(zoom / fitZoom() * 100)}%`;
     drawFrame();
+    clearTimeout(painting);
+    if (panel === "layers") painting = setTimeout(paintStack, 60);
   });
 }
+let painting = 0;
 
 function fitZoom() {
   const { clientWidth: w, clientHeight: h } = ui.stage;
@@ -533,31 +536,90 @@ const views = {
     const items = store.library("uploads");
     return [field, h("button", { type: "button", class: "outline wide", onclick: () => field.click() }, icon("upload"), "Upload pictures"), items.length ? pictures(items) : h("p", { class: "empty" }, "Or drop pictures onto the poster.")];
   },
-  layers: () => (design.layers.length ? h("ol", { class: "layers" }, [...design.layers].reverse().map(layerRow)) : h("p", { class: "empty" }, "Nothing on the poster yet.")),
+  layers: stack,
 };
 
 const backgroundFill = () => fillControls(() => design.bg, (fill) => { design.bg = fill; }, () => { if (panel === "backdrop") drawPanel(); drawSettings(); });
 
 const nameOf = (layer) => (layer.type === "text" ? layer.text.replace(/\s+/g, " ").trim().slice(0, 40) : layer.name) || "Layer";
-function layerRow(layer) {
-  const row = h("li", { class: `${chosen.has(layer.id) ? "on" : ""} ${layer.hidden ? "off" : ""}`, draggable: "true",
-    ondragstart: (event) => { event.dataTransfer.setData("application/x-layer", layer.id); },
-    ondragover: (event) => { if (event.dataTransfer.types.includes("application/x-layer")) { event.preventDefault(); row.classList.add("over"); } },
-    ondragleave: () => row.classList.remove("over"),
-    ondrop: (event) => {
-      const id = event.dataTransfer.getData("application/x-layer"), moving = layerOf(id);
-      if (!moving || moving === layer) return row.classList.remove("over");
-      event.preventDefault();
-      const down = design.layers.indexOf(moving) > design.layers.indexOf(layer);
-      design.layers = design.layers.filter((one) => one !== moving);
-      design.layers.splice(design.layers.indexOf(layer) + (down ? 0 : 1), 0, moving);
-      commit(); redraw(); drawPanel();
-    } },
-  h("button", { type: "button", class: "pick", onclick: (event) => select(event.shiftKey ? [...chosen, layer.id] : [layer.id]) },
-    h("span", { class: "mini" }, layer.type === "image" && store.files.has(`${layer.path}/thumb.webp`) ? lazy(() => store.url(`${layer.path}/thumb.webp`)) : icon(layer.type === "text" ? "text" : layer.type === "image" ? "image" : "shapes")), h("span", {}, nameOf(layer))),
-  iconButton(layer.locked ? "lock" : "unlock", layer.locked ? "Unlock" : "Lock", { "aria-pressed": String(Boolean(layer.locked)), onclick: () => { layer.locked = !layer.locked; commit(); redraw(); drawPanel(); drawSettings(); } }),
-  iconButton(layer.hidden ? "hidden" : "eye", layer.hidden ? "Show" : "Hide", { "aria-pressed": String(Boolean(layer.hidden)), onclick: () => { layer.hidden = !layer.hidden; commit(); redraw(); drawPanel(); } }));
-  return row;
+// The layers as sheets above each other, the front one on top. Dragging a sheet moves the layer, and the poster follows at once.
+function stack() {
+  const count = design.layers.length;
+  const step_ = count > 9 ? 44 : 60, ratio = Math.sqrt(design.w / design.h / (5 / 7)), wide = 92 * ratio, tall = wide * design.h / design.w;
+  const place = (row, level) => row.style.setProperty("--y", `${level * step_}px`);
+  const list = h("ol", { class: "stack", css: { height: `${count * step_ + 128}px`, "--step": `${step_}px`, "--w": `${wide}px`, "--h": `${tall}px` } });
+  const sheet = (layer) => h("span", { class: "leaf" }, h("canvas", { width: Math.round(wide * 2), height: Math.round(tall * 2), "data-layer": layer?.id || "" }));
+  const rows = new Map();
+
+  const lift = (layer, row) => (event) => {
+    if (event.button !== 0 || event.target.closest(".icon")) return;
+    const startY = event.clientY + ui.panel.scrollTop, from = design.layers.length - 1 - design.layers.indexOf(layer), stop = new AbortController();
+    let moving = false, pointer = event.clientY, scroll = 0;
+    const follow = () => {
+      const y = Math.min((design.layers.length - 1) * step_, Math.max(0, from * step_ + pointer + ui.panel.scrollTop - startY)), level = Math.round(y / step_);
+      row.style.setProperty("--y", `${y}px`);
+      const now = design.layers.length - 1 - design.layers.indexOf(layer);
+      if (level === now) return;
+      const order_ = design.layers.filter((one) => one !== layer);
+      order_.splice(design.layers.length - 1 - level, 0, layer);
+      design.layers = order_;
+      [...order_].reverse().forEach((one, i) => { const other = rows.get(one.id); other.style.zIndex = order_.length - i; if (one !== layer) place(other, i); });
+      redraw();
+    };
+    list.setPointerCapture(event.pointerId);
+    list.addEventListener("pointermove", (now) => {
+      if (now.pointerId !== event.pointerId) return;
+      pointer = now.clientY;
+      if (!moving) {
+        if (Math.abs(pointer + ui.panel.scrollTop - startY) < 4) return;
+        moving = true;
+        list.classList.add("moving");
+        row.classList.add("lifted");
+        scroll = setInterval(() => {  // long stacks scroll when the sheet is held near the end of the panel
+          const box = ui.panel.getBoundingClientRect(), by = pointer < box.top + 40 ? -8 : pointer > box.bottom - 40 ? 8 : 0;
+          if (by) { ui.panel.scrollTop += by; follow(); }
+        }, 16);
+      }
+      follow();
+    }, { signal: stop.signal });
+    const end = () => {
+      stop.abort();
+      clearInterval(scroll);
+      if (!moving) return select(event.shiftKey ? [...chosen, layer.id] : [layer.id]);
+      list.classList.remove("moving");
+      row.classList.remove("lifted");
+      place(row, design.layers.length - 1 - design.layers.indexOf(layer));
+      commit();
+      chosen = new Set([layer.id]);
+      drawFrame(); drawSettings();
+      setTimeout(() => { if (design && panel === "layers") drawPanel(); }, 260);
+    };
+    for (const name of ["pointerup", "pointercancel"]) list.addEventListener(name, end, { signal: stop.signal });
+  };
+
+  [...design.layers].reverse().forEach((layer, i) => {
+    const row = h("li", { class: `level ${chosen.has(layer.id) ? "on" : ""} ${layer.hidden ? "off" : ""}` },
+      h("button", { type: "button", class: "pick", title: "Drag up or down", onclick: (event) => { if (!event.detail) select([layer.id]); } }, sheet(layer), h("span", { class: "tag" }, nameOf(layer))),
+      h("span", { class: "marks" },
+        iconButton(layer.locked ? "lock" : "unlock", layer.locked ? "Unlock" : "Lock", { "aria-pressed": String(Boolean(layer.locked)), onclick: () => { layer.locked = !layer.locked; commit(); redraw(); drawPanel(); drawSettings(); } }),
+        iconButton(layer.hidden ? "hidden" : "eye", layer.hidden ? "Show" : "Hide", { "aria-pressed": String(Boolean(layer.hidden)), onclick: () => { layer.hidden = !layer.hidden; commit(); redraw(); drawPanel(); } })));
+    row.style.zIndex = count - i;
+    place(row, i);
+    row.addEventListener("pointerdown", lift(layer, row));
+    rows.set(layer.id, row);
+    list.append(row);
+  });
+  const ground = h("li", { class: "level ground" }, h("button", { type: "button", class: "pick", title: "Change the background", onclick: () => { panel = "backdrop"; drawPanel(); } }, sheet(null), h("span", { class: "tag" }, "Background")));
+  place(ground, count);
+  list.append(ground);
+  requestAnimationFrame(paintStack);
+  return list;
+}
+function paintStack() {
+  if (design && panel === "layers") for (const sheet of ui.panel.querySelectorAll("canvas[data-layer]")) {
+    const layer = layerOf(sheet.dataset.layer);
+    if (layer || !sheet.dataset.layer) render.single(sheet, design, layer);
+  }
 }
 
 function drawPanel() {
