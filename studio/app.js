@@ -13,6 +13,7 @@ const STAGES = [
   ["ready", "Ready to post"],
   ["posted", "Posted"],
 ];
+const INSTAGRAM = [["", "Insta not tested"], ["good", "Worked on Insta"], ["bad", "Failed on Insta"]];
 const stageIndex = (id) => STAGES.findIndex(([stage]) => stage === id);
 const TABS = [["script", "Script"], ["frames", "First frames"], ["video", "Video"]];
 const tabsOf = (video) => [...(video.idea ? [["idea", "Idea"]] : []), ...TABS, ...(numbersOf(video) ? [["numbers", "Numbers"]] : [])];
@@ -165,17 +166,36 @@ function stateOf(video) {
   return { stage, waiting: true, part, text: { script: "Read the script", frames: "Check the first frames", video: "Watch the finished video" }[part] };
 }
 
-function statePicker(video, onChange) {
-  const select = h("select", {
-    "aria-label": `State of ${video.title}`,
-    onchange: () => {
-      const stage = { id: select.value, at: new Date().toISOString() };
-      reviews.get(video.id).change(`${video.id}: moved to ${stage.id}`, (value) => { value.stage = stage; });
-      onChange?.();
-    },
-  }, STAGES.map(([id, name]) => h("option", { value: id }, name)));
-  select.value = stageOf(video);
+function picker(label, options, value, onchange) {
+  const select = h("select", { "aria-label": label, onchange: () => onchange(select.value) }, options.map(([id, name]) => h("option", { value: id }, name)));
+  select.value = value;
   return h("span", { class: "picker" }, select, icon("down"));
+}
+
+function statePicker(video, onChange) {
+  return picker(`State of ${video.title}`, STAGES, stageOf(video), (id) => {
+    const stage = { id, at: new Date().toISOString() };
+    reviews.get(video.id).change(`${video.id}: moved to ${id}`, (value) => { value.stage = stage; });
+    onChange?.();
+  });
+}
+
+// Instagram is where finished videos are tested. His verdict, not a number.
+const instagramOf = (video) => reviews.get(video.id)?.value.instagram?.result ?? "";
+function instagramPicker(video) {
+  if (!video.video && stageIndex(stageOf(video)) < stageIndex("check")) return null;
+  const show = (result) => {
+    node.dataset.result = result;
+    node.closest("[data-video]")?.classList.toggle("failed", result === "bad");
+  };
+  const now = instagramOf(video);
+  const node = picker(`Instagram test of ${video.title}`, INSTAGRAM, now, (result) => {
+    const instagram = { result, at: new Date().toISOString() };
+    reviews.get(video.id).change(`${video.id}: Instagram ${result || "not tested"}`, (value) => { if (result) value.instagram = instagram; else delete value.instagram; });
+    show(result);
+  });
+  show(now);
+  return node;
 }
 
 /* ---------- login ---------- */
@@ -246,11 +266,12 @@ const thumb = (video) => h("div", { class: "thumb" }, privateImage(video.thumbSh
 // The first video that waits for an answer gets the one solid block of the page.
 function waitingTile(video, hero) {
   const { part, text } = stateOf(video);
-  return h("a", { class: `tile card${hero ? " hero" : ""}`, href: `#/${video.id}/${part}` },
+  return h("div", { class: `tile card${hero ? " hero" : ""}${instagramOf(video) === "bad" ? " failed" : ""}`, "data-video": video.id },
     h("div", {},
       h("p", { class: "label" }, hero ? details(video) : text),
-      h("p", { class: "name" }, video.title),
-      h("p", { class: "foot" }, hero ? [text, icon("next")] : details(video))),
+      h("a", { class: "name", href: `#/${video.id}/${part}` }, video.title),
+      h("p", { class: "foot" }, hero ? [text, icon("next")] : details(video)),
+      h("div", { class: "plain" }, instagramPicker(video))),
     thumb(video));
 }
 
@@ -265,12 +286,12 @@ function videoRow(video) {
     showOverview();
     document.querySelector(`[data-video="${video.id}"] select`)?.focus({ preventScroll: true });
   };
-  return h("li", { class: "row", "data-video": video.id },
+  return h("li", { class: `row${instagramOf(video) === "bad" ? " failed" : ""}`, "data-video": video.id },
     thumb(video),
     h("div", {}, h("a", { class: "name", href: `#/${video.id}/${tab}` }, video.title), h("p", { class: "label" }, details(video))),
     h("div", { class: "state" },
       h("div", { class: "track", "aria-hidden": "true" }, STAGES.map((_, index) => h("i", { class: index <= now ? "done" : "" }))),
-      statePicker(video, moved),
+      h("div", { class: "pickers plain" }, statePicker(video, moved), instagramPicker(video)),
       text !== STAGES[now][1] && h("p", { class: "label" }, text)));
 }
 
@@ -390,7 +411,7 @@ async function showVideo(video, tab, mine) {
     h("div", { class: "tools" },
       h("nav", { class: "segments", "aria-label": "Parts of this video" }, tabs.map(([id, name]) =>
         h("a", { href: `#/${video.id}/${id}`, "aria-current": id === tab ? "page" : null }, name))),
-      h("div", { class: "pickstate" }, h("span", { class: "label", "aria-hidden": "true" }, "State"), statePicker(video))),
+      h("div", { class: "pickstate" }, h("span", { class: "label", "aria-hidden": "true" }, "State"), statePicker(video), instagramPicker(video))),
     body);
   const page = { idea: ideaPage, script: scriptPage, frames: framesPage, video: videoPage, numbers: numbersPage }[tab];
   try {
