@@ -1,11 +1,11 @@
-import { grainient } from "./grainient.js?v=202612271543";
-import { optionWheel } from "./wheel.js?v=202612271543";
-import { filmGrain } from "./grain.js?v=202612271543";
-import { flexCarousel } from "./flex.js?v=202612271543";
-import { heatwave } from "./heatwave.js?v=202612271543";
-import { metallicPaint } from "./metallic.js?v=202612271543";
-import { vinyl } from "./vinyl.js?v=202612271543";
-import { flexy } from "./flexy.js?v=202612271543";
+import { grainient } from "./grainient.js?v=202612271620";
+import { optionWheel } from "./wheel.js?v=202612271620";
+import { filmGrain } from "./grain.js?v=202612271620";
+import { flexCarousel } from "./flex.js?v=202612271620";
+import { heatwave } from "./heatwave.js?v=202612271620";
+import { metallicPaint } from "./metallic.js?v=202612271620";
+import { vinyl } from "./vinyl.js?v=202612271620";
+import { flexy } from "./flexy.js?v=202612271620";
 
 const root = document.documentElement;
 const still = root.classList.contains("still");
@@ -50,7 +50,12 @@ addEventListener("pageshow", (e) => { if (e.persisted) flex?.reset(); });   // b
 new IntersectionObserver((es, obs) => {
   if (!es.some((e) => e.isIntersecting)) return;
   obs.disconnect();
-  heat = heatwave(wall.querySelector(".wall__bg"), { colors: heatColors(field?.colors || colourway(mood)), ...HEAT, dpr: touch ? 1 : 1.25 });
+  heat = heatwave(wall.querySelector(".wall__bg"), { colors: heatColors(field?.colors || colourway(mood)), ...HEAT, reveal: 0, dpr: touch ? 1 : 1.25 });
+  // scrolling draws it: the waves spread out of the graphite as the section comes in, and sink back as it leaves
+  let queued = 0;
+  const spread = () => { queued = 0; const t = 1 - Math.abs(wall.getBoundingClientRect().top) / innerHeight, k = Math.min(1, Math.max(0, (t - 0.3) / 0.68)); heat.set({ reveal: still ? 1 : k * k * (3 - 2 * k) }); };
+  addEventListener("scroll", () => { if (!queued) queued = requestAnimationFrame(spread); }, { passive: true });
+  addEventListener("resize", spread); spread();
   flex = flexCarousel(document.getElementById("flex"), {
     items: PROJECTS.map((p) => ({ src: `/img/projects/${p.id}.webp`, name: p.name.toLowerCase(), pos: p.pos })),
     onChange: (i) => { here = PROJECTS[i].id; sync(); },
@@ -134,7 +139,7 @@ function colourway(id) {
 }
 // the heatwave behind the projects burns in the same colours, over the same graphite
 // (toned down the way the hero's softness tones its own)
-const heatColors = (c) => c.slice(-4).map((v, i) => blend(v, "#141517", i ? 0.36 : 0));
+const heatColors = (c) => c.slice(-4).map((v, i) => blend(v, "#141517", i ? 0.14 : 0));
 const HEAT = { grain: touch ? 0.09 : 0.13, speed: 0.6, opacity: 1, clickWave: false };
 const DAILY = ORDER[(new Date().getDay() + 6) % 7];
 let mood = DAILY;
