@@ -141,62 +141,21 @@ html.ready .mood-wrap, html.ready .clock { opacity: 1; }
 @keyframes sky-twinkle { 50% { opacity: 1; } }
 .copy { position: relative; z-index: 2; margin: -56px 0 0; height: 56px; display: grid; place-items: center; color: var(--ink-3); font-size: 13px; pointer-events: none; }
 
-/* ---------------- projects: one screen of vacuum-sealed chrome sachets ---------------- */
-/* a clean graphite room: one soft lift of light behind the cards, darker toward the edges */
-.wall { position: relative; height: 100svh; min-height: 520px; display: grid; align-content: center; justify-items: center; overflow: hidden;
-  padding: 56px clamp(24px, 4vw, 72px) 56px calc(var(--nav-w) + clamp(12px, 2vw, 40px));
-  isolation: isolate; background: radial-gradient(60% 60% at 50% 50%, #222327 0%, #18191c 60%, var(--g0) 100%); }   /* as the soundcloud screen */
-.wall__bg { position: absolute; inset: 0; z-index: -1; pointer-events: none; }
-/* the grid: three pouches across, two rows, sized so both rows fit the screen (5:7, like the pouch) */
-.cards { --ph: min(calc((100svh - 176px) / 2), 540px); --pw: calc(var(--ph) * 23 / 28);
-  position: relative; z-index: 1; display: grid; grid-template-columns: repeat(3, var(--pw)); justify-content: center; gap: 28px clamp(28px, 3.4vw, 64px); margin: 0 auto; }
-.card { position: relative; z-index: 1; display: block; width: var(--pw); aspect-ratio: 23 / 28; color: #1d2038; cursor: pointer; touch-action: pan-y;
-  -webkit-tap-highlight-color: transparent; transition: transform .5s var(--spring), opacity .4s var(--ease), filter .4s var(--ease); }
-/* the rendered pouch: its canvas reaches above the card, so the torn strip has room to fly */
-.pouch-canvas { position: absolute; left: 0; top: calc(-100% * 170 / 476); width: 100%; height: calc(100% * 646 / 476); display: block; pointer-events: none; z-index: 1; }
-.pouch-stage { position: fixed; inset: 0; width: 100vw; height: 100vh; z-index: 90; pointer-events: none; }
-/* opening a pack: its light floods the screen */
-@property --lr { syntax: "<length>"; inherits: false; initial-value: 0px; }
-.pack-light { position: fixed; inset: 0; z-index: 91; pointer-events: none; --lr: 0px;
-  background: radial-gradient(circle at var(--x) var(--y), #fff 0, #f3f5f9 calc(var(--lr) * .35), rgba(222, 226, 233, .9) calc(var(--lr) * .7), rgba(200, 205, 214, 0) var(--lr));
-  transition: --lr .7s cubic-bezier(.55, 0, .25, 1); }
-.pack-light.on { --lr: 260vmax; }
-/* soft contact shadow on the floor (cheaper than a filter on the canvas) */
-.card__shadow { position: absolute; left: 8%; right: 8%; bottom: -5%; height: 12%; z-index: 0; border-radius: 50%;
-  background: radial-gradient(closest-side, rgba(0, 0, 0, .55), rgba(0, 0, 0, 0)); filter: blur(6px); transition: background .4s var(--ease), transform .5s var(--spring); }
-/* until its pouch is rendered: a plain silver placeholder with the name */
-.card__ph { position: absolute; inset: 6.4% 6.5%; z-index: 0; display: flex; flex-direction: column; gap: 4px; padding: 22% 13% 0; border-radius: 4.5% / 3.2%;
-  background: linear-gradient(165deg, #e9eaed, #c9ccd2 55%, #dfe1e5); color: #1d2038; font-size: 13px; line-height: 1.2; transition: opacity .4s var(--ease); }
-.card__ph b { font-size: clamp(18px, 1.6vw, 26px); font-weight: 800; letter-spacing: -.03em; line-height: 1; }
-.card.is-sealed .card__ph { opacity: 0; pointer-events: none; }
-/* a highlighted pack (hovered, picked in the list, or at the front of the carousel) glows: light from behind it
-   hugs its outline (a backlight) and blooms out softly into the graphite — no rays, nothing drawn */
-.card__shine { position: absolute; inset: 0; z-index: 0; pointer-events: none; opacity: 0; mix-blend-mode: screen;
-  transition: opacity .6s ease; }
-.card__shine::before { content: ""; position: absolute; inset: 3% 4% 5%; border-radius: 7% / 5%;
-  background: radial-gradient(110% 85% at 50% 32%, rgba(242, 246, 255, .66), rgba(205, 215, 234, .3) 55%, rgba(180, 192, 216, .12) 85%);
-  filter: blur(34px); transform: scale(.94); transition: transform .8s cubic-bezier(.2, .7, .2, 1); }
-.card__shine::after { content: ""; position: absolute; inset: -26% -40%; border-radius: 50%;
-  background: radial-gradient(closest-side, rgba(214, 224, 242, .24), rgba(186, 198, 222, .1) 45%, rgba(170, 182, 210, .03) 70%, transparent);
-  animation: shine-breathe 5.5s ease-in-out infinite paused; }
-@keyframes shine-breathe { 0%, 100% { opacity: .75; transform: scale(.97); } 50% { opacity: 1; transform: scale(1.03); } }
-.card.lit .card__shine, .cards.is-drum .card.is-front .card__shine { opacity: 1; }
-.card.lit .card__shine::before, .cards.is-drum .card.is-front .card__shine::before { transform: scale(1.04); }
-.card.lit .card__shine::after, .cards.is-drum .card.is-front .card__shine::after { animation-play-state: running; }
-@media (hover: hover) {
-  .cards:not(.is-drum) .card:not(.dragging):hover .card__shine { opacity: 1; }
-  .cards:not(.is-drum) .card:not(.dragging):hover .card__shine::before { transform: scale(1.04); }
-  .cards:not(.is-drum) .card:not(.dragging):hover .card__shine::after { animation-play-state: running; }
-}
-.card.is-opening .card__shine { opacity: 0; transition-duration: .2s; }
-@media (prefers-reduced-motion: reduce) { .card__shine::after { animation: none; } }
-/* picked from the wheel: lifted, a glow of the day's colour on the floor; the rest step back */
-.card.lit { transform: translateY(-8px) scale(1.04); z-index: 3; }
-.card.lit .card__shadow { background: radial-gradient(closest-side, color-mix(in srgb, var(--mood) 75%, transparent), transparent); transform: scaleX(1.15); }
-.card.back { opacity: .45; filter: saturate(.7); }
-@media (hover: hover) { .card:not(.lit):not(.dragging):hover { transform: translateY(-4px); } .card:not(.lit):not(.dragging):hover .card__shadow { transform: scale(.94); } }
-.card.dragging { z-index: 10; cursor: grabbing; transition: none; }
-.card.is-tearing, .card.is-opening { z-index: 12; cursor: grabbing; }
+/* ---------------- projects: one screen, chrome-framed cards on a bending strip over the heatwave ---------------- */
+.wall { position: relative; height: 100svh; min-height: 520px; overflow: hidden; isolation: isolate; background: var(--g0); }
+.wall__bg { position: absolute; inset: 0; z-index: -1; }
+.heatwave { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+/* the hero runs into it and the record's screen runs out of it without an edge */
+.wall__bg::after { content: ""; position: absolute; inset: 0; background: linear-gradient(var(--g0), transparent 16% 86%, var(--g0)); }
+.flex { position: absolute; inset: 0; cursor: grab; touch-action: pan-y; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
+.flex.is-over { cursor: pointer; }
+.flex.is-dragging { cursor: grabbing; }
+/* the strip fades out before it reaches the section names on the left */
+.flex__canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; -webkit-mask-image: linear-gradient(90deg, transparent 4%, #000 calc(var(--nav-w) * .95)); mask-image: linear-gradient(90deg, transparent 4%, #000 calc(var(--nav-w) * .95)); }
+.flex__links { position: absolute; margin: 0; padding: 0; list-style: none; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.wall:has(.flex__links a:focus-visible) .flex { box-shadow: inset 0 0 0 2px rgba(242, 242, 240, .5); }
+.wall.is-plain .flex__links { inset: 0; width: auto; height: auto; clip-path: none; display: grid; place-content: center; gap: 14px; text-align: center; font-size: 24px; }
+
 /* ---------------- elsewhere: soundcloud, makerworld ---------------- */
 .band { position: relative; display: grid; place-items: center; height: 100svh; min-height: 480px; overflow: hidden; background: var(--g0); color: var(--ink); cursor: pointer; isolation: isolate; }
 .band__bg { position: absolute; inset: 0; z-index: -1; }
@@ -230,38 +189,10 @@ html.ready .mood-wrap, html.ready .clock { opacity: 1; }
 .vinyl__label text { fill: #9a9ea6; font: 500 6px Geist, sans-serif; letter-spacing: .3em; text-transform: uppercase; }
 @media (max-width: 760px) { .vinyl { width: 82vw; } }
 
-/* ---------------- the cards as a 3D carousel (phones always, desktop via the toggle) ---------------- */
-.cards.is-drum { display: block; position: relative; width: 100%; height: min(80svh, calc(var(--drum-h, 400px) + 160px)); padding: 0; margin: 0; overflow: visible;
-  touch-action: pan-y; cursor: grab; outline: none; -webkit-user-select: none; user-select: none; }
-.cards.is-drum.is-dragging { cursor: grabbing; }
-.cards.is-drum .card { position: absolute; left: 50%; top: 50%; flex: none; width: var(--drum-w); height: var(--drum-h); aspect-ratio: auto;
-  margin: calc(var(--drum-h) / -2) 0 0 calc(var(--drum-w) / -2); transition: none;
-  -webkit-backface-visibility: hidden; backface-visibility: hidden; touch-action: pan-y; cursor: inherit; scroll-snap-align: none; }
-.cards.is-drum .card { will-change: transform; }
-/* switching layouts: a fade out and back in */
-.cards { transition: opacity .35s var(--ease), scale .45s var(--ease); }
-.cards.is-hidden { opacity: 0; scale: .985; transition-duration: .18s; }
-.drum__shade { position: absolute; inset: 6.4% 6.5%; z-index: 5; border-radius: 4.5% / 3.2%;   /* the pouch fills ~87% of its card box */ background: #141517; opacity: 0; pointer-events: none; will-change: opacity; }
-.cards.is-drum .card.lit, .cards.is-drum .card:hover { transform: none; }
-.cards.is-drum .card__shadow { display: none; }
-/* desktop: grid / carousel switch, top right of the section */
-.view-toggle { position: absolute; z-index: 2; top: var(--edge); right: var(--edge); display: flex; padding: 3px; border-radius: 999px; background: rgba(255, 255, 255, .04); box-shadow: inset 0 0 0 1px var(--hair); }
-.view-toggle button { display: grid; place-items: center; width: 38px; height: 32px; padding: 0; border: 0; border-radius: 999px; background: transparent; color: var(--ink-3); cursor: pointer; transition: color .2s, background-color .3s var(--ease), box-shadow .3s var(--ease); }
-.view-toggle svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
-.view-toggle button:hover { color: var(--ink); }
-.view-toggle button[aria-pressed="true"] { color: var(--ink); background: color-mix(in srgb, var(--mood) 20%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--mood) 55%, transparent); }
-
 /* ---------------- phone ---------------- */
 @media (max-width: 760px) {
   :root { --nav-w: 22px; --edge: 18px; --mood-lift: 6px; }
-  .view-toggle { display: none; }
-  .wall { padding: 24px 0 24px 30px; }
-  /* every card, the first and last too, can sit in the middle */
-  .cards { display: flex; gap: 14px; width: 100%; overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x mandatory; padding: 24px calc((100% - 72vw) / 2); scrollbar-width: none; -webkit-overflow-scrolling: touch; }
-  .cards::-webkit-scrollbar { display: none; }
-  /* a swipe that starts on a card moves the carousel (sideways) or the page (up and down) */
-  .card { flex: 0 0 82vw; width: auto; aspect-ratio: 23 / 28; scroll-snap-align: center; scroll-snap-stop: always; cursor: pointer; touch-action: pan-x pan-y; }
-  .card.lit { transform: scale(1.03); }
+  .flex__canvas { -webkit-mask-image: none; mask-image: none; }
   /* the wheel folds into seven dots on the left edge; touching them opens it */
   .nav { width: 34px; height: 60vh; }
   .dots { display: flex; flex-direction: column; justify-content: center; gap: 12px; position: absolute; left: 12px; top: 0; bottom: 0; transition: opacity .3s; }

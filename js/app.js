@@ -1,10 +1,11 @@
-import { grainient } from "./grainient.js?v=202612271524";
-import { optionWheel } from "./wheel.js?v=202612271524";
-import { filmGrain } from "./grain.js?v=202612271524";
-import { drum } from "./drum.js?v=202612271524";
-import { metallicPaint } from "./metallic.js?v=202612271524";
-import { vinyl } from "./vinyl.js?v=202612271524";
-import { flexy } from "./flexy.js?v=202612271524";
+import { grainient } from "./grainient.js?v=202612271543";
+import { optionWheel } from "./wheel.js?v=202612271543";
+import { filmGrain } from "./grain.js?v=202612271543";
+import { flexCarousel } from "./flex.js?v=202612271543";
+import { heatwave } from "./heatwave.js?v=202612271543";
+import { metallicPaint } from "./metallic.js?v=202612271543";
+import { vinyl } from "./vinyl.js?v=202612271543";
+import { flexy } from "./flexy.js?v=202612271543";
 
 const root = document.documentElement;
 const still = root.classList.contains("still");
@@ -15,12 +16,12 @@ const A = { flare: "#ff2d6f", ember: "#ff5a1f", solar: "#ffd60a", volt: "#c6ff1a
 
 // ---------------- content ----------------
 const PROJECTS = [
-  { id: "kingsfall", print: { name: ["Kingsfall."], nameSize: 36, sub: ["medieval real-time", "strategy game"], claim: "in progress", spec: ["multiplayer", "in the browser"], fine: ["gather, build, raise an army and", "protect your king. play with friends."] }, name: "Kingsfall", accent: A.solar, kind: "Strategy game · in progress", line: "Medieval real-time strategy with friends: gather, build, raise an army and protect your king.", href: "/kingsfall/", cta: "Play Kingsfall", pos: "40% 35%", keys: "rts medieval multiplayer browser game castle" },
-  { id: "deepstem", print: { name: ["DeepStem."], nameSize: 36, sub: ["vst3 plug-in", "stem splitter"], claim: "free beta", spec: ["vocals · drums", "bass · other"], fine: ["splits any song into four stems,", "right inside your daw."] }, name: "DeepStem", accent: A.aqua, kind: "VST3 plug-in · free beta", line: "Splits any song into vocals, drums, bass and other, right inside your DAW.", href: "/deepstem/", cta: "Get DeepStem", pos: "50% 25%", keys: "music audio stems vocals daw windows mac plugin" },
-  { id: "tastecherry", print: { name: ["tastecherry."], nameSize: 34, sub: ["web studio", "websites with taste"], claim: "open for work", spec: ["fixed prices", "design · build · launch"], fine: ["ai builds the first draft;", "i do the part it can't."] }, name: "tastecherry", accent: A.flare, kind: "Web studio · open for work", line: "Websites with taste, at fixed prices. AI builds the first draft; I do the part it can't.", href: "/tastecherry/", cta: "Visit tastecherry", pos: "50% 30%", keys: "website design studio hire" },
-  { id: "chess", print: { name: ["Chess", "Companion."], nameSize: 26, sub: ["web app", "for chess players"], claim: "free to use", spec: ["analysis · puzzles", "openings"], fine: ["grade your games move by move,", "solve rated puzzles, drill openings."] }, name: "Chess Companion", accent: A.violet, on: "#fff", kind: "Web app", line: "Grade your games move by move, solve rated puzzles and drill your openings.", href: "/chess/", cta: "Open Chess Companion", pos: "50% 40%", keys: "chess puzzles openings analysis" },
-  { id: "nyon", print: { name: ["nyon.space"], nameSize: 34, sub: ["arcade game", "neon core"], claim: "play free", spec: ["shield · core", "swarms · bosses"], fine: ["turn your shield around the core", "and hold off what comes."] }, name: "nyon.space", accent: A.volt, kind: "Arcade game", line: "Neon Core: turn your shield around the core and hold off anomalies, swarms and bosses.", href: "https://nyon.space", cta: "Play nyon.space", pos: "50% 45%", ext: true, keys: "neon core arcade shield game" },
-  { id: "minecrawler", print: { name: ["Minecrawler."], nameSize: 33, sub: ["roguelike", "minesweeper"], claim: "browser game", spec: ["ten floors", "items · relics"], fine: ["mines, items and relics,", "in a windows 95 window."] }, name: "Minecrawler", accent: A.ember, kind: "Browser game", line: "A roguelike Minesweeper: ten floors of mines, items and relics, in a Windows 95 window.", href: "/minecrawler/", cta: "Play Minecrawler", pos: "50% 40%", keys: "minesweeper roguelike windows 95 game" },
+  { id: "kingsfall", name: "Kingsfall", accent: A.solar, kind: "Strategy game · in progress", line: "Medieval real-time strategy with friends: gather, build, raise an army and protect your king.", href: "/kingsfall/", cta: "Play Kingsfall", pos: [0.635, 0.3, 1.55], keys: "rts medieval multiplayer browser game castle" },
+  { id: "deepstem", name: "DeepStem", accent: A.aqua, kind: "VST3 plug-in · free beta", line: "Splits any song into vocals, drums, bass and other, right inside your DAW.", href: "/deepstem/", cta: "Get DeepStem", pos: [0.5, 0.5], keys: "music audio stems vocals daw windows mac plugin" },
+  { id: "tastecherry", name: "tastecherry", accent: A.flare, kind: "Web studio · open for work", line: "Websites with taste, at fixed prices. AI builds the first draft; I do the part it can't.", href: "/tastecherry/", cta: "Visit tastecherry", pos: [0.5, 0.5], keys: "website design studio hire" },
+  { id: "chess", name: "Chess Companion", accent: A.violet, on: "#fff", kind: "Web app", line: "Grade your games move by move, solve rated puzzles and drill your openings.", href: "/chess/", cta: "Open Chess Companion", pos: [0.5, 0.5], keys: "chess puzzles openings analysis" },
+  { id: "nyon", name: "nyon.space", accent: A.volt, kind: "Arcade game", line: "Neon Core: turn your shield around the core and hold off anomalies, swarms and bosses.", href: "https://nyon.space", cta: "Play nyon.space", pos: [0.5, 0.5, 1.35], ext: true, keys: "neon core arcade shield game" },
+  { id: "minecrawler", name: "Minecrawler", accent: A.ember, kind: "Browser game", line: "A roguelike Minesweeper: ten floors of mines, items and relics, in a Windows 95 window.", href: "/minecrawler/", cta: "Play Minecrawler", pos: [0.5, 0.5], keys: "minesweeper roguelike windows 95 game" },
 ];
 const ELSEWHERE = [
   { id: "soundcloud", name: "SoundCloud", accent: A.ember, kind: "Music", href: "https://soundcloud.com/swrz", ext: true, keys: "music swrz songs" },
@@ -29,105 +30,35 @@ const ELSEWHERE = [
 const ARROW = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>';
 const OUT = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7M8.5 7H17v8.5"/></svg>';
 
-// ---------------- projects: one screen, one vacuum-sealed chrome sachet each ----------------
+// ---------------- projects: one screen, a bending strip of chrome-framed cards over the heatwave ----------------
 const main = document.querySelector("main");
 const wall = document.createElement("section");
 wall.className = "wall"; wall.id = "projects"; wall.setAttribute("aria-label", "Projects");
-wall.innerHTML = `<div class="view-toggle" role="group" aria-label="Card layout"><button type="button" data-view="grid" aria-label="Grid" title="Grid"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="2.5" y="2.5" width="6.5" height="6.5" rx="1.6"/><rect x="11" y="2.5" width="6.5" height="6.5" rx="1.6"/><rect x="2.5" y="11" width="6.5" height="6.5" rx="1.6"/><rect x="11" y="11" width="6.5" height="6.5" rx="1.6"/></svg></button><button type="button" data-view="drum" aria-label="Carousel" title="Carousel"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="6.5" y="3" width="7" height="14" rx="1.6"/><path d="M4 5.2 1.8 6v8l2.2.8M16 5.2l2.2.8v8l-2.2.8"/></svg></button></div><div class="cards" id="cards" tabindex="-1"></div>`;
+// the cards are drawn on a canvas; the links behind them are what keyboards and screen readers use
+wall.innerHTML = `<div class="wall__bg" aria-hidden="true"></div><div class="flex" id="flex"></div><ul class="flex__links">${PROJECTS.map((p) => `<li><a href="${p.href}"${p.ext ? ' target="_blank" rel="noopener"' : ""} aria-label="${p.name}, ${p.kind}">${p.name.toLowerCase()}</a></li>`).join("")}</ul>`;
 main.append(wall);
-// the same film grain as on the soundcloud screen, once the section comes near
-{ const bg = Object.assign(document.createElement("div"), { className: "wall__bg" }); bg.setAttribute("aria-hidden", "true"); wall.prepend(bg);
-  new IntersectionObserver((es, obs) => { if (es.some((e) => e.isIntersecting)) { obs.disconnect(); addGrain(bg, "dark"); } }, { rootMargin: "25% 0px" }).observe(wall); }
-const cardsEl = wall.querySelector("#cards");
-PROJECTS.forEach((p) => {
-  const a = document.createElement("a");
-  a.className = "card"; a.id = "card-" + p.id; a.href = p.href; a.dataset.id = p.id;
-  if (p.ext) { a.target = "_blank"; a.rel = "noopener"; }
-  a.setAttribute("aria-label", `${p.name}, ${p.kind}`);
-  // until its pouch is ready the card shows a plain silver placeholder with the name
-  a.innerHTML = `<span class="card__ph" aria-hidden="true"><b>${p.print.name.join(" ")}</b>${p.print.sub.join(" ")}</span><span class="card__shine" aria-hidden="true"></span><span class="card__shadow" aria-hidden="true"></span>`;
-  cardsEl.append(a);
-});
-const cards = [...cardsEl.children];
-// the cards start (and play their arrival) when the section comes into view
-let pouchFx = null, drumFx = null, front = null;
-let hovered = null;
-function paintCards() {}   // (the chrome cards used to take the day's colour; the pouches keep their print)
-// the pouches (and three.js) load when the section is about to come into view
+let flex = null, heat = null, here = PROJECTS[0].id;
+const links = [...wall.querySelectorAll(".flex__links a")];
+links.forEach((a, i) => a.addEventListener("focus", () => { if (a.matches(":focus-visible")) flex?.goTo(i); }));
+function openProject(i) {
+  const p = PROJECTS[i];
+  if (p.ext) { window.open(p.href, "_blank", "noopener"); setTimeout(() => flex.reset(), 700); return; }
+  setTimeout(() => { location.href = p.href; }, still ? 0 : 420);   // the card grows first
+}
+addEventListener("pageshow", (e) => { if (e.persisted) flex?.reset(); });   // back from a project: the strip closes up again
+// both are set up when the section is about to come into view
 new IntersectionObserver((es, obs) => {
   if (!es.some((e) => e.isIntersecting)) return;
   obs.disconnect();
-  import("./pouch.js?v=202612271524").then(({ mountPouches }) => mountPouches({
-    cards, projects: PROJECTS, still,
-    // in the carousel only the card at the front can be torn open
-    tearAllowed: (a) => !drumFx || a.classList.contains("is-front"),
-  })).then((fx) => { pouchFx = fx; fx.relief(drumFx ? 2.6 : 1.35); drumFx?.layout(); }).catch(() => cards.forEach((c) => c.classList.add("is-plain")));
-}, { rootMargin: "60% 0px" }).observe(wall);
-
-// reorder by dragging (mouse and pen): the card follows the pointer, the others make room.
-// The grid's slots are measured once when the drag starts (layout positions, so running
-// animations can't confuse them); the card moves to whichever slot its centre is nearest.
-let dragged = false;
-const centre = (c) => ({ x: c.offsetLeft + c.offsetWidth / 2, y: c.offsetTop + c.offsetHeight / 2 });
-function moveCard(card, to) {
-  const others = [...cardsEl.children].filter((c) => c !== card);
-  const box = cardsEl.getBoundingClientRect();
-  // where every other card is on screen right now, mid-animation included
-  const before = new Map(others.map((c) => { const r = c.getBoundingClientRect(); return [c, { x: r.left + r.width / 2 - box.left, y: r.top + r.height / 2 - box.top }]; }));
-  others.forEach((c) => c.getAnimations().forEach((a) => a.id === "make-room" && a.cancel()));
-  cardsEl.insertBefore(card, others[to] || null);
-  if (!still) others.forEach((c) => {
-    const a = before.get(c), b = centre(c), dx = a.x - b.x, dy = a.y - b.y;
-    if (Math.abs(dx) + Math.abs(dy) > 1) c.animate([{ translate: `${dx}px ${dy}px` }, { translate: "0px 0px" }], { id: "make-room", duration: 420, easing: "cubic-bezier(.3, 1.25, .5, 1)" });
+  heat = heatwave(wall.querySelector(".wall__bg"), { colors: heatColors(field?.colors || colourway(mood)), ...HEAT, dpr: touch ? 1 : 1.25 });
+  flex = flexCarousel(document.getElementById("flex"), {
+    items: PROJECTS.map((p) => ({ src: `/img/projects/${p.id}.webp`, name: p.name.toLowerCase(), pos: p.pos })),
+    onChange: (i) => { here = PROJECTS[i].id; sync(); },
+    onSelect: openProject,
   });
-  syncOrder();
-}
-cardsEl.addEventListener("dragstart", (e) => e.preventDefault());
-cardsEl.addEventListener("pointerdown", (e) => {
-  const card = e.target.closest(".card");
-  if (!card || e.pointerType === "touch" || e.button !== 0 || phone.matches || drumFx) return;
-  const sx = e.clientX, sy = e.clientY, home = centre(card);
-  const slots = [...cardsEl.children].map(centre);
-  let moving = false, ev0 = e;
-  // the card's centre stays under the same spot of the pointer, wherever its slot is now
-  const place = (ev) => { const now = centre(card); card.style.transform = `translate(${home.x + ev.clientX - sx - now.x}px, ${home.y + ev.clientY - sy - now.y}px) scale(1.04)`; };
-  const move = (ev) => {
-    ev0 = ev;
-    if (!moving) {
-      if (Math.hypot(ev.clientX - sx, ev.clientY - sy) < 6) return;
-      moving = true; dragged = true; highlight(null); card.classList.add("dragging"); document.body.classList.add("is-dragging");
-    }
-    const cx = home.x + ev.clientX - sx, cy = home.y + ev.clientY - sy;
-    const from = [...cardsEl.children].indexOf(card);
-    const dist = slots.map((s) => Math.hypot(s.x - cx, s.y - cy));
-    const to = dist.indexOf(Math.min(...dist));
-    // a little hysteresis, so the cards don't flicker on a border between two slots
-    if (to !== from && dist[to] < dist[from] - 14) moveCard(card, to);
-    place(ev);
-  };
-  const up = () => {
-    removeEventListener("pointermove", move); removeEventListener("pointerup", up); removeEventListener("pointercancel", up);
-    if (!moving) return;
-    const from = card.style.transform;
-    card.style.transform = ""; card.classList.remove("dragging"); document.body.classList.remove("is-dragging");
-    if (!still) card.animate([{ transform: from }, { transform: "none" }], { duration: 380, easing: "cubic-bezier(.3, 1.25, .5, 1)" });
-    here = card.dataset.id; sync(true);
-    setTimeout(() => { dragged = false; }, 0);
-  };
-  addEventListener("pointermove", move); addEventListener("pointerup", up); addEventListener("pointercancel", up);
-});
-// a drag is not a click
-cardsEl.addEventListener("click", (e) => { if (dragged) { e.preventDefault(); e.stopPropagation(); } }, true);
-
-// a picked card grows and glows; the others step back
-let lit = null;
-function highlight(id) {
-  lit = id;
-  cards.forEach((c) => { c.classList.toggle("lit", c.dataset.id === id); c.classList.toggle("back", !!id && c.dataset.id !== id); });
-  const k = cards.findIndex((c) => c.dataset.id === id);
-  paintCards();
-}
-wall.addEventListener("pointerdown", (e) => { if (lit && !e.target.closest(".card.lit")) highlight(null); });
+  if (!flex) wall.classList.add("is-plain");   // no WebGL: the links show
+  else if (here !== PROJECTS[0].id) flex.goTo(PROJECTS.findIndex((p) => p.id === here));
+}, { rootMargin: "80% 0px" }).observe(wall);
 
 // ---------------- elsewhere: one screen each, the whole screen is the link ----------------
 const bands = ELSEWHERE.map((e) => {
@@ -171,7 +102,7 @@ const copy = document.createElement("p");
 copy.className = "copy"; copy.textContent = `© ${new Date().getFullYear()} Gabriel Schwarz`;
 main.append(copy);
 
-let IDS = ["home", ...PROJECTS.map((p) => p.id), ...ELSEWHERE.map((e) => e.id)];
+const IDS = ["home", ...PROJECTS.map((p) => p.id), ...ELSEWHERE.map((e) => e.id)];
 
 // phones and tablets: the soft backgrounds render at a lower resolution so scrolling, swiping and the wheel stay smooth
 const touch = matchMedia("(pointer: coarse)").matches;
@@ -201,6 +132,10 @@ function colourway(id) {
     ? ["#141517", "#16171a", "#18191d", hush, dim, lead, b, c]
     : ["#141517", id === "violet" ? "#1d1c26" : blend("#1b1c1f", lead, 0.08), dim, lead, b, c];   // tall screens: the bloom rises from the bottom half
 }
+// the heatwave behind the projects burns in the same colours, over the same graphite
+// (toned down the way the hero's softness tones its own)
+const heatColors = (c) => c.slice(-4).map((v, i) => blend(v, "#141517", i ? 0.36 : 0));
+const HEAT = { grain: touch ? 0.09 : 0.13, speed: 0.6, opacity: 1, clickWave: false };
 const DAILY = ORDER[(new Date().getDay() + 6) % 7];
 let mood = DAILY;
 const moodBtn = document.getElementById("mood"), moodWrap = document.getElementById("mood-wrap");
@@ -212,20 +147,19 @@ const paintMood = () => {
   moodWrap.classList.toggle("away", touch && mood !== DAILY);
 };
 paintMood();
-// a new mood: the gradient glides over, the coloured cards follow
+// a new mood: the gradient glides over, and the heatwave with it
 let tween = 0;
 function setMood(next) {
   if (next === mood) return;
   mood = next;
   paintMood();
-  paintCards();
   if (!field) return;
   const from = field.colors, to = colourway(mood), t0 = performance.now();
   cancelAnimationFrame(tween);
   const step = (now) => {
     const t = still ? 1 : Math.min(1, (now - t0) / 1100), e = t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2;
     field.colors = from.map((c, k) => blend(c, to[k], e));
-    field.set({ colors: field.colors });
+    field.set({ colors: field.colors }); heat?.set({ colors: heatColors(field.colors) });
     if (t < 1) tween = requestAnimationFrame(step);
   };
   tween = requestAnimationFrame(step);
@@ -382,19 +316,11 @@ addEventListener("pointerdown", (e) => { if (!panel.hidden && !panel.contains(e.
 // ---------------- navigation wheel ----------------
 const nav = document.getElementById("nav");
 const ITEM = Object.fromEntries([{ id: "home", name: "home" }, ...PROJECTS, ...ELSEWHERE].map((x) => [x.id, { label: x.name.toLowerCase() }]));
-let LABELS = IDS.map((id) => ITEM[id].label);
+const LABELS = IDS.map((id) => ITEM[id].label);
 const phone = matchMedia("(max-width: 760px)");
 const dots = document.getElementById("dots");
 const paintDots = () => { dots.innerHTML = IDS.map(() => "<i></i>").join(""); };
 paintDots();
-// the wheel lists the projects in the order the cards are in
-function syncOrder() {
-  const was = IDS[wheel.index];
-  IDS = ["home", ...[...cardsEl.children].map((c) => c.dataset.id), ...ELSEWHERE.map((e) => e.id)];
-  LABELS = IDS.map((id) => ITEM[id].label);
-  wheel.setItems(LABELS); paintDots();
-  show(IDS.indexOf(cardsEl.querySelector(".dragging")?.dataset.id ?? was));
-}
 let busy = false;                 // the reader has the wheel in hand: the page doesn't steer it
 let lockSync = false, unlock = 0, fold = 0, back = 0;
 const wheel = optionWheel(document.getElementById("wheel"), {
@@ -416,14 +342,12 @@ function goTo(i, fromWheel) {
   lockSync = true; clearTimeout(unlock); unlock = setTimeout(() => { lockSync = false; }, 1000);
   if (phone.matches) setTimeout(closeWheel, 380);
   const behavior = still ? "auto" : "smooth", id = IDS[i];
-  if (i === 0) { highlight(null); scrollTo({ top: 0, behavior }); return; }
+  if (i === 0) { scrollTo({ top: 0, behavior }); return; }
   const band = bands.find((b) => b.id === id);
-  if (band) { highlight(null); band.scrollIntoView({ behavior, block: "start" }); return; }
+  if (band) { band.scrollIntoView({ behavior, block: "start" }); return; }
   wall.scrollIntoView({ behavior, block: "start" });
-  const card = document.getElementById("card-" + id);
-  // carousel: turn the drum to the card; grid: light it up
-  if (drumFx) { here = front = id; drumFx.focus([...cardsEl.children].indexOf(card)); paintCards(); return; }
-  highlight(id);
+  // and the strip runs to the card
+  here = id; flex?.goTo(PROJECTS.findIndex((p) => p.id === id));
 }
 
 // phone: a tap on the dots opens the wheel; it stays open while it's being touched,
@@ -434,6 +358,7 @@ function calm(on) {
   if (on === calmed) return;
   calmed = on;
   field?.set(on ? { speed: 0, grainAnimated: false } : { speed: 1, grainAnimated: true });
+  heat?.set({ paused: on || still });
   bandFx.makerworld?.set({ speed: on || still ? 0 : 0.2 });
   logoFx?.set({ paused: on });
 }
@@ -503,37 +428,13 @@ nav.addEventListener("pointerleave", (e) => {
 nav.addEventListener("focusin", () => { busy = true; });
 nav.addEventListener("focusout", () => { busy = false; });
 
-// the card the wheel points at: the one under the mouse, the one picked, or (phone) the one in the middle of the carousel
-let here = null;
-cards.forEach((c) => c.addEventListener("pointerleave", (e) => { if (e.pointerType === "mouse" && hovered === c.dataset.id) { hovered = null; paintCards(); } }));
-cards.forEach((c) => c.addEventListener("pointerenter", (e) => {
-  if (e.pointerType !== "mouse" || cardsEl.querySelector(".dragging")) return;
-  here = hovered = c.dataset.id; paintCards();
-  if (lit && lit !== here) highlight(null);
-  lockSync = false; sync();
-}));
-const centred = () => {
-  const mid = cardsEl.scrollLeft + cardsEl.clientWidth / 2;
-  let best = cards[0], d = Infinity;
-  for (const c of cards) { const m = Math.abs(c.offsetLeft + c.offsetWidth / 2 - mid); if (m < d) { d = m; best = c; } }
-  return best.dataset.id;
-};
 // one check per frame, however many scroll events arrive
 const perFrame = (fn) => { let queued = false; return () => { if (queued) return; queued = true; requestAnimationFrame(() => { queued = false; fn(); }); }; };
-cardsEl.addEventListener("scroll", perFrame(() => {
-  if (!phone.matches) return;
-  const id = centred();
-  if (id === here) return;
-  here = id;
-  if (lit && lit !== here && !lockSync) highlight(null);
-  paintCards(); sync();
-}), { passive: true });
-
 // the screen in the middle of the viewport drives the wheel
 function current() {
   const mid = innerHeight / 2;
   for (const b of [...bands].reverse()) if (b.getBoundingClientRect().top <= mid) return IDS.indexOf(b.id);
-  if (wall.getBoundingClientRect().top <= mid) return IDS.indexOf(lit || here || cardsEl.firstElementChild.dataset.id);
+  if (wall.getBoundingClientRect().top <= mid) return IDS.indexOf(here);
   return 0;
 }
 function sync(force) {
@@ -543,61 +444,4 @@ function sync(force) {
 }
 addEventListener("scroll", perFrame(() => sync()), { passive: true });
 
-// ---------------- the cards as a grid or a 3D carousel ----------------
-// phones always get the carousel; on desktop a toggle in the top right of the section switches (and is remembered)
-const toggle = wall.querySelector(".view-toggle");
-let prefer = "grid";
-try { prefer = localStorage.getItem("cards-view") || "grid"; } catch {}
-const wantsDrum = () => phone.matches || prefer === "drum";
-function useDrum(on) {
-  toggle.querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", String((b.dataset.view === "drum") === on)));
-  if (!!drumFx === on) return;
-  highlight(null);
-  if (on) {
-    cardsEl.classList.add("is-drum");
-    pouchFx?.relief(2.6);
-    drumFx = drum(cardsEl, {
-      cards: () => [...cardsEl.children],
-      // phones: most of the width; desktop: the card is about 62% of the screen's height (bigger on big screens)
-      width: () => (phone.matches ? Math.min(innerWidth * 0.82, 391) : Math.min(736, innerHeight * 0.6 * (23 / 28), innerWidth * 0.32)),
-      aspect: 23 / 28, gap: phone.matches ? 14 : Math.round(Math.min(600, innerHeight * 0.41) * 0.1), tilt: phone.matches ? -9 : -7,
-      perspective: phone.matches ? 1000 : Math.round(innerHeight * 1.9), momentum: 0.6, depthFade: 0.72, sensitivity: phone.matches ? 1.5 : 1,
-      // desktop: scrolling over a card turns the carousel
-      wheelTurn: !touch,
-      // only with the pointer on a card, and only once the section is on screen; anywhere else the page scrolls on
-      wheelGate: (e) => !!e.target.closest(".card") && Math.abs(wall.getBoundingClientRect().top) < innerHeight * 0.15,
-      // while it turns only the wheel follows; the colour moves to the new front card once the drum rests,
-      // and the light beams and the logo hold still so the drum gets every frame
-      onChange: (i, card) => { here = front = card.dataset.id; sync(); },
-      // the packs beside the front one are drawn turned, in 3D, so their vacuum-packed inside stands out
-      turnFace: (card, deg, shade) => pouchFx?.turn(card, deg, shade),
-      onMotion: (moving) => { if (!moving) paintCards(); if (!still) logoFx?.set({ paused: moving }); },
-    });
-    const at = [...cardsEl.children].findIndex((c) => c.dataset.id === here);
-    if (at > 0) drumFx.focus(at, true);
-  } else {
-    drumFx.destroy(); drumFx = null;
-    cardsEl.classList.remove("is-drum");
-    pouchFx?.relief(1.35);
-  }
-  paintCards();
-}
-toggle.addEventListener("click", (e) => {
-  const b = e.target.closest("button"); if (!b) return;
-  prefer = b.dataset.view;
-  try { localStorage.setItem("cards-view", prefer); } catch {}
-  // the cards fade out, the layout changes while they're hidden, they fade back in (they render in between)
-  if (still) return useDrum(wantsDrum());
-  clearTimeout(fadeT);
-  cardsEl.classList.add("is-hidden");
-  logoFx?.set({ paused: true });
-  fadeT = setTimeout(() => {
-    useDrum(wantsDrum());
-    // the cards redraw at their new size while still invisible; the fade-in itself is then only compositing
-    fadeT = setTimeout(() => { cardsEl.classList.remove("is-hidden"); logoFx?.set({ paused: false }); }, 320);
-  }, 190);
-});
-let fadeT = 0;
-phone.addEventListener("change", () => useDrum(wantsDrum()));
-useDrum(wantsDrum());
 mark(0);
