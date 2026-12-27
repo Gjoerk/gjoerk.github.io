@@ -5,7 +5,7 @@
 //
 // flexCarousel(container, { items: [{ src, name, pos }], onChange(i), onSelect(i), onMotion(on) }) → { goTo(i), step(d), index, reset() }
 // The strip is drawn once, flat out, before it is ever seen; the container then gets "is-ready", and "is-in"
-// when it is on screen. Appearing is a CSS transition of the finished picture, so it costs no drawing at all.
+// when it is on screen. Appearing is a CSS transition (a rise from below) of the finished picture, so it costs no drawing at all.
 
 const clamp01 = (v) => Math.min(Math.max(v, 0), 1);
 const wrap = (v, size) => ((((v + size / 2) % size) + size) % size) - size / 2;
@@ -384,6 +384,7 @@ export function flexCarousel(container, { items, cardHeight = 0.58, maxWidth = 0
   canvas.addEventListener("webglcontextrestored", () => { lost = false; build(); slots.forEach((s) => s.art && upload(s)); resizing = dirty = true; start(); });
   build();
   new ResizeObserver(() => { resizing = true; start(); }).observe(container);
-  new IntersectionObserver((es) => { const e = es[es.length - 1]; visible = e.isIntersecting; if (e.intersectionRatio > 0.3) { shown = true; enter(); } start(); }, { threshold: [0, 0.32] }).observe(container);
+  new IntersectionObserver((es) => { const e = es[es.length - 1]; visible = e.isIntersecting; if (e.intersectionRatio > 0.3) { shown = true; enter(); } else if (e.intersectionRatio < 0.01) { shown = false; container.classList.remove("is-in"); }   // out of sight: ready to rise again, after the waves
+    start(); }, { threshold: [0, 0.01, 0.32] }).observe(container);
   return { goTo, step, reset, select, get index() { return active; } };
 }
