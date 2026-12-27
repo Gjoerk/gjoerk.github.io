@@ -182,17 +182,15 @@ function statePicker(video, onChange) {
 
 // Instagram is where finished videos are tested. His verdict, not a number.
 const instagramOf = (video) => reviews.get(video.id)?.value.instagram?.result ?? "";
-function instagramPicker(video) {
+function instagramPicker(video, onChange) {
   if (!video.video && stageIndex(stageOf(video)) < stageIndex("check")) return null;
-  const show = (result) => {
-    node.dataset.result = result;
-    node.closest("[data-video]")?.classList.toggle("failed", result === "bad");
-  };
+  const show = (result) => { node.dataset.result = result; };
   const now = instagramOf(video);
   const node = picker(`Instagram test of ${video.title}`, INSTAGRAM, now, (result) => {
     const instagram = { result, at: new Date().toISOString() };
     reviews.get(video.id).change(`${video.id}: Instagram ${result || "not tested"}`, (value) => { if (result) value.instagram = instagram; else delete value.instagram; });
     show(result);
+    onChange?.();
   });
   show(now);
   return node;
@@ -263,6 +261,12 @@ async function logout(event) {
 const details = (video) => [video.label, video.seconds && clock(video.seconds)].filter(Boolean).join(" \u00b7 ");
 const thumb = (video) => h("div", { class: "thumb" }, privateImage(video.thumbSha, ""));
 
+// Draws the overview again after a choice and puts the focus back on the same menu.
+const redrawOverview = (place, video, index) => () => {
+  showOverview();
+  document.querySelectorAll(`.${place}[data-video="${video.id}"] select`)[index]?.focus({ preventScroll: true });
+};
+
 // The first video that waits for an answer gets the one solid block of the page.
 function waitingTile(video, hero) {
   const { part, text } = stateOf(video);
@@ -271,7 +275,7 @@ function waitingTile(video, hero) {
       h("p", { class: "label" }, hero ? details(video) : text),
       h("a", { class: "name", href: `#/${video.id}/${part}` }, video.title),
       h("p", { class: "foot" }, hero ? [text, icon("next")] : details(video)),
-      h("div", { class: "plain" }, instagramPicker(video))),
+      h("div", { class: "plain" }, instagramPicker(video, redrawOverview("tile", video, 0)))),
     thumb(video));
 }
 
@@ -282,16 +286,12 @@ function videoRow(video) {
   const { stage, text } = stateOf(video);
   const now = stageIndex(stage);
   const tab = { idea: video.idea && "idea", frames: "frames", check: "video", ready: "video", posted: "video" }[stage] ?? "script";
-  const moved = () => {
-    showOverview();
-    document.querySelector(`[data-video="${video.id}"] select`)?.focus({ preventScroll: true });
-  };
   return h("li", { class: `row${instagramOf(video) === "bad" ? " failed" : ""}`, "data-video": video.id },
     thumb(video),
     h("div", {}, h("a", { class: "name", href: `#/${video.id}/${tab}` }, video.title), h("p", { class: "label" }, details(video))),
     h("div", { class: "state" },
       h("div", { class: "track", "aria-hidden": "true" }, STAGES.map((_, index) => h("i", { class: index <= now ? "done" : "" }))),
-      h("div", { class: "pickers plain" }, statePicker(video, moved), instagramPicker(video)),
+      h("div", { class: "pickers plain" }, statePicker(video, redrawOverview("row", video, 0)), instagramPicker(video, redrawOverview("row", video, 1))),
       text !== STAGES[now][1] && h("p", { class: "label" }, text)));
 }
 
@@ -306,7 +306,7 @@ function showOverview() {
   for (const video of videos) {
     const { stage, waiting: mine } = stateOf(video);
     if (mine) waiting.push(video);
-    else groups[stage === "posted" ? "Posted" : stage === "ready" ? "Ready to post" : "In progress"].push(video);
+    groups[stage === "posted" ? "Posted" : stage === "ready" ? "Ready to post" : "In progress"].push(video);
   }
   const first = !sessionStorage.getItem("studio.seen");
   sessionStorage.setItem("studio.seen", "1");
