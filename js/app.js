@@ -1,11 +1,11 @@
-import { grainient } from "./grainient.js?v=202612271705";
-import { optionWheel } from "./wheel.js?v=202612271705";
-import { filmGrain } from "./grain.js?v=202612271705";
-import { flexCarousel } from "./flex.js?v=202612271705";
-import { heatwave } from "./heatwave.js?v=202612271705";
-import { metallicPaint } from "./metallic.js?v=202612271705";
-import { vinyl } from "./vinyl.js?v=202612271705";
-import { flexy } from "./flexy.js?v=202612271705";
+import { grainient } from "./grainient.js?v=202612271715";
+import { optionWheel } from "./wheel.js?v=202612271715";
+import { filmGrain } from "./grain.js?v=202612271715";
+import { flexCarousel } from "./flex.js?v=202612271715";
+import { heatwave } from "./heatwave.js?v=202612271715";
+import { metallicPaint } from "./metallic.js?v=202612271715";
+import { vinyl } from "./vinyl.js?v=202612271715";
+import { flexy } from "./flexy.js?v=202612271715";
 
 const root = document.documentElement;
 const still = root.classList.contains("still");
@@ -35,10 +35,17 @@ const main = document.querySelector("main");
 const wall = document.createElement("section");
 wall.className = "wall"; wall.id = "projects"; wall.setAttribute("aria-label", "Projects");
 // the cards are drawn on a canvas; the links behind them are what keyboards and screen readers use
-wall.innerHTML = `<div class="wall__bg" aria-hidden="true"></div><div class="flex" id="flex"></div><ul class="flex__links">${PROJECTS.map((p) => `<li><a href="${p.href}"${p.ext ? ' target="_blank" rel="noopener"' : ""} aria-label="${p.name}, ${p.kind}">${p.name.toLowerCase()}</a></li>`).join("")}</ul>`;
+// two chrome arrows under the middle card: which way it goes, and buttons that do it
+const SWIPE_ARROW = '<svg viewBox="0 0 96 44" aria-hidden="true"><g fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M9 22H86M65 7 86 22 65 37" stroke="url(#swipe-rim)" stroke-width="13"/><path d="M9 22H86M65 7 86 22 65 37" stroke="url(#swipe-chrome)" stroke-width="9.5"/></g></svg>';
+const SWIPE = `<div class="swipe"><svg class="swipe__defs" width="0" height="0" aria-hidden="true"><defs>
+  <linearGradient id="swipe-rim" gradientUnits="userSpaceOnUse" x1="0" y1="1" x2="0" y2="43"><stop stop-color="#fff"/><stop offset=".45" stop-color="#8d9097"/><stop offset="1" stop-color="#2a2c30"/></linearGradient>
+  <linearGradient id="swipe-chrome" gradientUnits="userSpaceOnUse" x1="0" y1="3" x2="0" y2="41"><stop stop-color="#f4f5f7"/><stop offset=".3" stop-color="#a9acb3"/><stop offset=".45" stop-color="#eceef1"/><stop offset=".52" stop-color="#55585e"/><stop offset=".62" stop-color="#8b8e95"/><stop offset="1" stop-color="#dfe1e5"/></linearGradient></defs></svg>
+  ${[[-1, "previous project"], [1, "next project"]].map(([d, label]) => `<button type="button" class="swipe__go" data-step="${d}" aria-label="${label}"><span class="swipe__arrow">${SWIPE_ARROW}<i></i></span></button>`).join("")}</div>`;
+wall.innerHTML = `<div class="wall__bg" aria-hidden="true"></div><div class="flex" id="flex"></div>${SWIPE}<ul class="flex__links">${PROJECTS.map((p) => `<li><a href="${p.href}"${p.ext ? ' target="_blank" rel="noopener"' : ""} aria-label="${p.name}, ${p.kind}">${p.name.toLowerCase()}</a></li>`).join("")}</ul>`;
 main.append(wall);
 let flex = null, heat = null, here = PROJECTS[0].id;
 const links = [...wall.querySelectorAll(".flex__links a")];
+wall.querySelectorAll(".swipe__go").forEach((b) => b.addEventListener("click", () => flex?.step(+b.dataset.step)));
 links.forEach((a, i) => a.addEventListener("focus", () => { if (a.matches(":focus-visible")) flex?.goTo(i); }));
 function openProject(i) {
   const p = PROJECTS[i];
