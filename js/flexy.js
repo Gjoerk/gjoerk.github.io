@@ -4,7 +4,7 @@
 // shader, so its fins fan out on the outside of a bend and pack together on the inside, like the real one.
 // A quick click on it (no drag) opens MakerWorld.
 //
-// flexy(container, { href, label }) → { set({ speed }) }   (speed 0 holds it still)
+// flexy(container, { href, label }) → { prepare(), set({ speed }) }   (speed 0 holds it still)
 
 import * as THREE from "./vendor/three.module.js";
 
@@ -255,9 +255,9 @@ export function flexy(container, { href, label = "3D prints on MakerWorld" } = {
 
   // load when the screen comes near, run while it's on screen
   let loading = null;
-  new IntersectionObserver((es) => {
-    if (es.some((e) => e.isIntersecting) && !loading) loading = Promise.resolve().then(build).then(setup).then(go).catch(() => container.classList.add("flexy--failed"));
-  }, { rootMargin: "120% 0px" }).observe(container);
+  const quiet = () => new Promise((r) => (window.requestIdleCallback ? requestIdleCallback(r, { timeout: 600 }) : setTimeout(r, 60)));
+  const prepare = () => (loading ||= quiet().then(build).then(async (geo) => { await quiet(); setup(geo); go(); }).catch(() => container.classList.add("flexy--failed")));
+  new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) prepare(); }, { rootMargin: "60% 0px" }).observe(container);
   new IntersectionObserver((es) => { visible = es.some((e) => e.isIntersecting); go(); }, { rootMargin: "5% 0px" }).observe(container);
 
   // ---------------------------------------------------------------- the hand
@@ -317,6 +317,7 @@ export function flexy(container, { href, label = "3D prints on MakerWorld" } = {
   container.addEventListener("pointerup", release); container.addEventListener("pointercancel", release);
 
   return {
+    prepare,
     set({ speed } = {}) { if (speed == null) return; const h = speed === 0 && grab.i < 0; if (h === held) return; held = h; go(); },
   };
 }

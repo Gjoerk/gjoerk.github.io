@@ -1,7 +1,7 @@
 // Heatwave, ported from React Bits "Heatwave" (reactbits.dev, MIT + Commons Clause, © David Haz)
 // to a plain function. The shader, cursor heat and click waves are unchanged.
 //
-// heatwave(container, { colors, ... }) → { set(next) }   (paused: true holds it still; reveal: 0 … 1 spreads the waves out from their source)
+// heatwave(container, { colors, ... }) → { set(next) }   (paused: true holds it still)
 
 const MAX_COLORS = 8, MAX_WAVES = 3, MAX_RENDER_DIM = 2400, INTRO_SECONDS = 3.4, WAVE_SECONDS = 2.8;
 
@@ -179,7 +179,6 @@ export function heatwave(container, options = {}) {
   const settings = Object.assign({
     colors: ["#4a3a9c", "#8eb2ea", "#6e8c3c", "#d6f2ef", "#f2d48c"], backgroundColor: "transparent", source: "bottom", tilt: 0, spacing: 1, spread: 1, stretch: 1,
     sharpness: 1, heat: 1, fill: 0.3, haze: 0.25, shimmer: 0, speed: 1, grain: 0.25, fade: 0, opacity: 1, intro: true, mouseInteraction: true, mouseStrength: 1, clickWave: true, paused: false, dpr: undefined,
-    reveal: null,   // 0 … 1: how far the waves have spread, set from outside (scrolling) instead of the timed intro
   }, options);
   const settingsRef = { current: settings };
   const canvas = document.createElement("canvas");
@@ -198,7 +197,6 @@ export function heatwave(container, options = {}) {
     time: 0,
     flow: 0,
     clock: 0,
-    reveal: 0,
     frame: 0,
     surge: 0,
     intro: settingsRef.current.intro && !reduce && !settingsRef.current.paused ? 0 : INTRO_SECONDS + 1,
@@ -300,11 +298,11 @@ export function heatwave(container, options = {}) {
       waveData[index * 2 + 1] = 0.7 * Math.pow(life, 1.6) * pulse.strength;
     });
     gl.uniform2fv(u.uWaves, waveData);
-    const scrubbed = s.reveal !== null, ramp = scrubbed ? state.reveal : clamp(state.intro / INTRO_SECONDS, 0, 1);
-    const eased = scrubbed ? ramp : 1 - (1 - ramp) * (1 - ramp);
+    const ramp = clamp(state.intro / INTRO_SECONDS, 0, 1);
+    const eased = 1 - (1 - ramp) * (1 - ramp);
     gl.uniform2f(u.uIntro, ramp >= 1 ? 1000 : -0.6 + eased * 10.6, ramp >= 1 ? 0 : 1 - eased);
     gl.uniform1f(u.uFade, s.fade);
-    gl.uniform1f(u.uOpacity, s.opacity * (scrubbed ? Math.min(1, ramp * 3) : 1));
+    gl.uniform1f(u.uOpacity, s.opacity);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     gl.bindVertexArray(null);
   };
@@ -346,10 +344,6 @@ export function heatwave(container, options = {}) {
     } else if (state.intro < INTRO_SECONDS) {
       state.intro = INTRO_SECONDS + 1;
     }
-    // follows the scroll with a little weight, so wheel notches don't show
-    const revealGoal = s.reveal ?? 1;
-    state.reveal = reduce ? revealGoal : state.reveal + (revealGoal - state.reveal) * (1 - Math.exp(-dt / 0.14));
-    if (Math.abs(revealGoal - state.reveal) < 0.001) state.reveal = revealGoal;
     const active = s.mouseInteraction && pointer.inside && !reduce;
     const glowGoal = active ? 1 : 0;
     if (dt > 0) {
@@ -382,7 +376,6 @@ export function heatwave(container, options = {}) {
     }
     render();
     const settling =
-      state.reveal !== revealGoal ||
       Math.hypot(cursor.x - trail.x, cursor.y - trail.y) > 0.0005 ||
       cursor.energy > 0.002 ||
       Math.abs(glowGoal - cursor.glow) > 0.002;

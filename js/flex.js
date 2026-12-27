@@ -3,15 +3,15 @@
 // cards towards the edges. The cards are our own: a polished chrome frame around the project's
 // screenshot, its name engraved in the metal; the light on the chrome runs along as the cards move.
 //
-// flexCarousel(container, { items: [{ src, name, pos }], onChange(i), onSelect(i) }) → { goTo(i), step(d), index, reset() }
+// flexCarousel(container, { items: [{ src, name, pos }], onChange(i), onSelect(i), onMotion(on) }) → { goTo(i), step(d), index, reset() }
+// The strip is drawn once, flat out, before it is ever seen; the container then gets "is-ready", and "is-in"
+// when it is on screen. Appearing is a CSS transition of the finished picture, so it costs no drawing at all.
 
 const clamp01 = (v) => Math.min(Math.max(v, 0), 1);
 const wrap = (v, size) => ((((v + size / 2) % size) + size) % size) - size / 2;
-const easeOutQuint = (v) => 1 - Math.pow(1 - clamp01(v), 5);
 const easeInOut = (v) => { const t = clamp01(v); return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2; };
-const INTRO = 2.1;                                          // seconds
 const LENS = { width: 0.74, height: 1.18, tilt: 62, bend: 0.34, reach: 0.38, dispersion: 0.45 };   // the "liquid" preset
-const SQUEEZE = 0.2;
+const SQUEEZE = 0.07;
 
 // the card, as shares of its width
 const ASPECT = 0.8, TEX_W = 880, TEX_H = TEX_W / ASPECT, RIM = 0.034, LIP = 0.135, RADIUS = 0.075;
@@ -180,7 +180,7 @@ function program(gl, vs, fs) {
   return { p, u };
 }
 
-export function flexCarousel(container, { items, cardHeight = 0.58, maxWidth = 0.34, gap = 26, onChange, onSelect } = {}) {
+export function flexCarousel(container, { items, cardHeight = 0.58, maxWidth = 0.34, gap = 26, onChange, onSelect, onMotion } = {}) {
   const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches, coarse = matchMedia("(pointer: coarse)").matches;
   const canvas = document.createElement("canvas"); canvas.className = "flex__canvas"; canvas.setAttribute("aria-hidden", "true");
   const gl = canvas.getContext("webgl2", { alpha: true, premultipliedAlpha: true, antialias: false, depth: false, stencil: false, powerPreference: "high-performance" });
@@ -224,15 +224,24 @@ export function flexCarousel(container, { items, cardHeight = 0.58, maxWidth = 0
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
   }
   const font = document.fonts?.load ? Promise.race([document.fonts.load("500 46px Geist"), new Promise((r) => setTimeout(r, 1500))]).catch(() => {}) : Promise.resolve();
-  slots.forEach((slot) => {
-    const image = new Image(); image.decoding = "async"; image.src = slot.item.src;
-    Promise.all([image.decode(), font]).then(() => { slot.art = paint(slot, image); if (!lost) upload(slot); slot.loaded = true; }, () => { slot.failed = true; }).then(() => { dirty = true; start(); });
-  });
+  // one card at a time, each in a quiet moment, so preparing them never holds up a frame
+  const quiet = () => new Promise((r) => (window.requestIdleCallback ? requestIdleCallback(r, { timeout: 400 }) : setTimeout(r, 30)));
+  const pictures = slots.map((slot) => { const image = new Image(); image.decoding = "async"; image.src = slot.item.src; return image.decode().then(() => image); });
+  pictures.forEach((p) => p.catch(() => {}));
+  (async () => {
+    await font;
+    for (const [i, slot] of slots.entries()) {
+      try { const image = await pictures[i]; await quiet(); slot.art = paint(slot, image); await quiet(); if (!lost) upload(slot); slot.loaded = true; } catch { slot.failed = true; }
+      if (container.classList.contains("is-in")) { dirty = true; start(); }
+    }
+    await quiet(); prime();
+  })();
+  setTimeout(() => prime(), 4000);   // a slow connection: show what's there, the rest fades in
 
   // ---------------------------------------------------------------- state
-  let width = 1, height = 1, dpr = 1, pos = 0, vel = 0, goal = 0, wheeling = false, wheelAt = 0, raf = 0, last = 0, visible = false, shown = false, lost = false, dirty = true, resizing = true;
-  let active = -1, layout = null, energy = 0, lastPos = 0, bornAt = performance.now(), introT = -1, instances = [];
-  const pointer = { x: 0, y: 0, over: false, down: false, id: -1, startX: 0, startY: 0, startPos: 0, dragging: false, touch: false, samples: [] };
+  let width = 1, height = 1, dpr = 1, pos = 0, vel = 0, goal = 0, wheeling = false, wheelAt = 0, raf = 0, last = 0, visible = false, shown = false, primed = false, lost = false, dirty = true, resizing = true;
+  let active = -1, layout = null, energy = 0, lastPos = 0, turning = false, instances = [];
+  const pointer = { x: 0, y: 0, over: false, down: false, id: -1, startX: 0, startY: 0, startPos: 0, want: 0, dragging: false, touch: false, samples: [] };
   const focus = { index: -1, t: 0, v: 0, target: 0 };   // the picked card grows, the others make way
 
   function metrics() {
@@ -249,12 +258,21 @@ export function flexCarousel(container, { items, cardHeight = 0.58, maxWidth = 0
   function applySize() {
     resizing = false;
     width = Math.max(1, container.clientWidth); height = Math.max(1, container.clientHeight);
-    dpr = Math.min(devicePixelRatio || 1, coarse ? 1.5 : 2, Math.sqrt((coarse ? 1.6e6 : 4.2e6) / (width * height)));
+    dpr = Math.min(devicePixelRatio || 1, coarse ? 1.5 : 2, Math.sqrt((coarse ? 1.5e6 : 3.7e6) / (width * height)));
     canvas.width = Math.max(2, Math.round(width * dpr)); canvas.height = Math.max(2, Math.round(height * dpr));
     gl.bindTexture(gl.TEXTURE_2D, target); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, canvas.width, canvas.height, 0, gl.RGBA, gl.UNSIGNED_BYTE, null); params(MIP);
     gl.bindFramebuffer(gl.FRAMEBUFFER, fbo); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, target, 0);
     dirty = true;
   }
+
+  // the first picture, drawn while nobody is looking
+  function prime() {
+    if (primed || lost) return; primed = true;
+    for (const s of slots) if (s.loaded) s.ready = 1;
+    if (resizing) applySize(); draw(metrics(), slots.length);
+    container.classList.add("is-ready"); enter();
+  }
+  const enter = () => { if (primed && shown) container.classList.add("is-in"); };
 
   function frame(now) {
     raf = 0; if (lost) return;
@@ -264,10 +282,6 @@ export function flexCarousel(container, { items, cardHeight = 0.58, maxWidth = 0
     if (layout && layout.loop !== m.loop) { const k = m.pitch / layout.pitch; pos *= k; goal *= k; }
     layout = m;
 
-    // the cards rise in once the section is really on screen
-    if (introT < 0) { if (shown && (slots.every((s) => s.loaded || s.failed) || now - bornAt > 3500)) introT = reduce ? 1 : 0; moving = shown; }
-    else if (introT < 1) { introT = Math.min(1, introT + dt / INTRO); moving = true; }
-
     if (wheeling && now - wheelAt > 150) { goal = snap(m, goal); wheeling = false; }
     if (!pointer.dragging) {
       const k = wheeling ? 80 : 55, c = 2 * Math.sqrt(k), steps = Math.ceil(dt * 240), h = dt / steps;
@@ -275,28 +289,28 @@ export function flexCarousel(container, { items, cardHeight = 0.58, maxWidth = 0
       for (let i = 0; i < steps; i++) { vel += (k * (goal - pos) - c * vel) * h; pos += vel * h; }
       if (Math.abs(goal - pos) < 0.05 && Math.abs(vel) < 0.5) { pos = goal; vel = 0; } else moving = true;
       if (wheeling) moving = true;
-    } else moving = true;
-    if (Math.abs(pos) > m.loop * 8) { const s = Math.round(pos / m.loop) * m.loop; pos -= s; goal -= s; pointer.startPos -= s; }
+    } else { pos += (pointer.want - pos) * (1 - Math.exp(-dt / 0.045)); goal = pos; moving = true; }   // a touch of weight evens out the pointer's uneven steps
+    if (Math.abs(pos) > m.loop * 8) { const s = Math.round(pos / m.loop) * m.loop; pos -= s; goal -= s; pointer.startPos -= s; pointer.want -= s; }
     const cur = nearest(m, pos); if (cur !== active) { active = cur; onChange?.(cur); }
 
     const speed = reduce ? 0 : Math.min(Math.abs(pos - lastPos) / dt / 2600, 1); lastPos = pos;
-    energy += (speed - energy) * (1 - Math.exp(-dt / (speed > energy ? 0.07 : 0.35))); if (energy > 0.001) moving = true;
+    energy += (speed - energy) * (1 - Math.exp(-dt / (speed > energy ? 0.22 : 0.4))); if (energy > 0.001) moving = true;
     focus.v += (64 * (focus.target - focus.t) - 16 * focus.v) * dt; focus.t += focus.v * dt;
     if (Math.abs(focus.target - focus.t) < 0.0005 && Math.abs(focus.v) < 0.001) { focus.t = focus.target; focus.v = 0; } else moving = true;
     for (const s of slots) if (s.loaded && s.ready < 1) { s.ready = Math.min(1, s.ready + dt / 0.45); moving = true; }
 
+    if (moving !== turning) { turning = moving; onMotion?.(moving); }
     if (moving || dirty) { dirty = false; draw(m, n); }
-    const hit = pointer.over && !pointer.dragging && introT >= 1 && at(pointer.x, pointer.y);
+    const hit = pointer.over && !pointer.dragging && at(pointer.x, pointer.y);
     container.classList.toggle("is-over", !!hit);
     if (visible && (moving || pointer.down)) raf = requestAnimationFrame(frame);
   }
 
   function draw(m, n) {
-    const fe = easeInOut(clamp01(focus.t)), grow = Math.max(1, Math.min(1.3, (height * 0.88) / m.cardH, (width * 0.92) / m.cardW)), shrink = 1 - SQUEEZE * energy, t = Math.max(0, introT), draws = [];
+    const fe = easeInOut(clamp01(focus.t)), grow = Math.max(1, Math.min(1.3, (height * 0.88) / m.cardH, (width * 0.92) / m.cardW)), shrink = 1 - SQUEEZE * energy, draws = [];
     for (let i = 0; i < n; i++) for (let k = -3; k <= 3; k++) {
       const rel = wrap(i * m.pitch - pos, m.loop) + k * m.loop; if (Math.abs(rel) - m.cardW / 2 > width + 40) continue;
-      let x = width / 2 + rel, y = height / 2, scale = shrink, alpha = introT < 0 ? 0 : 1;
-      if (t < 1) { const l = clamp01((t - Math.min(Math.abs(rel) / (width * 0.6), 1) * 0.34) / 0.6); alpha *= clamp01(l * 4); y += (1 - easeOutQuint(l)) * height * 0.62; scale *= 0.5 + 0.5 * easeInOut((l - 0.18) / 0.82); }
+      const y = height / 2; let x = width / 2 + rel, scale = shrink, alpha = 1;
       if (fe > 0) { if (i === focus.index && Math.abs(rel) < m.cardW) scale *= 1 + (grow - 1) * fe; else { const part = easeInOut(clamp01(focus.t) * 1.25 - Math.min(Math.abs(rel) / width, 1) * 0.25); x += Math.sign(rel) * part * width * 0.7; alpha *= 1 - part; } }
       const w = m.cardW * scale; if (alpha <= 0.001 || x + w / 2 < -40 || x - w / 2 > width + 40) continue;
       draws.push({ i, rel, x, y, w, h: m.cardH * scale, alpha });
@@ -316,7 +330,7 @@ export function flexCarousel(container, { items, cardHeight = 0.58, maxWidth = 0
     const portrait = width < height, hw = (LENS.width * width * (portrait ? 2.1 : 1)) / 2, hh = (LENS.height * width * (portrait ? 1.7 : 1)) / 2, inner = Math.max(4, LENS.reach * (hw + hh) * 0.5), u = lensP.u;
     gl.useProgram(lensP.p); gl.bindVertexArray(tri); gl.uniform1i(u.tScene, 0); gl.uniform2f(u.uResolution, width, height); gl.uniform1f(u.uDpr, dpr); gl.uniform2f(u.uCenter, width / 2, height / 2); gl.uniform2f(u.uHalf, hw, hh);
     gl.uniform1f(u.uAngle, (LENS.tilt * Math.PI) / 180); gl.uniform1f(u.uExponent, 2); gl.uniform1f(u.uInner, inner); gl.uniform1f(u.uOuter, inner * 1.6); gl.uniform1f(u.uFlow, LENS.bend * (hw + hh) * 0.45); gl.uniform1f(u.uCurl, 0);
-    gl.uniform1f(u.uDispersion, LENS.dispersion * 0.12); gl.uniform1f(u.uStrength, (t < 1 ? easeInOut((t - 0.3) / 0.65) : 1) * (1 - fe)); gl.uniform1f(u.uSceneAlpha, 1);
+    gl.uniform1f(u.uDispersion, LENS.dispersion * 0.12); gl.uniform1f(u.uStrength, 1 - fe); gl.uniform1f(u.uSceneAlpha, 1);
     gl.drawArrays(gl.TRIANGLES, 0, 3); gl.bindVertexArray(null);
   }
 
@@ -325,7 +339,6 @@ export function flexCarousel(container, { items, cardHeight = 0.58, maxWidth = 0
   const local = (e) => { const r = container.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
   container.addEventListener("pointerdown", (e) => {
     if (e.button > 0) return; const [x, y] = local(e);
-    if (introT >= 0) introT = 1;
     Object.assign(pointer, { down: true, id: e.pointerId, touch: e.pointerType === "touch", startX: x, startY: y, x, y, startPos: pos, dragging: false, samples: [{ x, t: performance.now() }] });
     if (Math.abs(vel) > 40) { goal = pos; vel = 0; }
     dirty = true; start();
@@ -336,9 +349,9 @@ export function flexCarousel(container, { items, cardHeight = 0.58, maxWidth = 0
       const dx = x - pointer.startX, dy = y - pointer.startY, slop = pointer.touch ? 10 : 5;
       if (!pointer.dragging) {
         if (pointer.touch && Math.abs(dy) > slop && Math.abs(dy) > Math.abs(dx)) { pointer.down = false; goal = snap(metrics(), pos); return; }   // that's a page scroll
-        if (Math.abs(dx) > slop) { pointer.dragging = true; pointer.startX = x; pointer.startPos = pos; focus.target = 0; try { container.setPointerCapture(e.pointerId); } catch {} container.classList.add("is-dragging"); }
+        if (Math.abs(dx) > slop) { pointer.dragging = true; pointer.startX = x; pointer.startPos = pointer.want = pos; focus.target = 0; try { container.setPointerCapture(e.pointerId); } catch {} container.classList.add("is-dragging"); }
       }
-      if (pointer.dragging) { pos = goal = pointer.startPos - (x - pointer.startX); vel = 0; const now = performance.now(); pointer.samples.push({ x, t: now }); while (pointer.samples.length > 2 && now - pointer.samples[0].t > 100) pointer.samples.shift(); }
+      if (pointer.dragging) { pointer.want = pointer.startPos - (x - pointer.startX); vel = 0; const now = performance.now(); pointer.samples.push({ x, t: now }); while (pointer.samples.length > 2 && now - pointer.samples[0].t > 100) pointer.samples.shift(); }
     }
     start();
   });
@@ -371,6 +384,6 @@ export function flexCarousel(container, { items, cardHeight = 0.58, maxWidth = 0
   canvas.addEventListener("webglcontextrestored", () => { lost = false; build(); slots.forEach((s) => s.art && upload(s)); resizing = dirty = true; start(); });
   build();
   new ResizeObserver(() => { resizing = true; start(); }).observe(container);
-  new IntersectionObserver((es) => { const e = es[es.length - 1]; visible = e.isIntersecting; if (e.intersectionRatio > 0.4) shown = true; start(); }, { threshold: [0, 0.45] }).observe(container);
+  new IntersectionObserver((es) => { const e = es[es.length - 1]; visible = e.isIntersecting; if (e.intersectionRatio > 0.3) { shown = true; enter(); } start(); }, { threshold: [0, 0.32] }).observe(container);
   return { goTo, step, reset, select, get index() { return active; } };
 }

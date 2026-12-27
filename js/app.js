@@ -1,11 +1,11 @@
-import { grainient } from "./grainient.js?v=202612271620";
-import { optionWheel } from "./wheel.js?v=202612271620";
-import { filmGrain } from "./grain.js?v=202612271620";
-import { flexCarousel } from "./flex.js?v=202612271620";
-import { heatwave } from "./heatwave.js?v=202612271620";
-import { metallicPaint } from "./metallic.js?v=202612271620";
-import { vinyl } from "./vinyl.js?v=202612271620";
-import { flexy } from "./flexy.js?v=202612271620";
+import { grainient } from "./grainient.js?v=202612271628";
+import { optionWheel } from "./wheel.js?v=202612271628";
+import { filmGrain } from "./grain.js?v=202612271628";
+import { flexCarousel } from "./flex.js?v=202612271628";
+import { heatwave } from "./heatwave.js?v=202612271628";
+import { metallicPaint } from "./metallic.js?v=202612271628";
+import { vinyl } from "./vinyl.js?v=202612271628";
+import { flexy } from "./flexy.js?v=202612271628";
 
 const root = document.documentElement;
 const still = root.classList.contains("still");
@@ -46,24 +46,26 @@ function openProject(i) {
   setTimeout(() => { location.href = p.href; }, still ? 0 : 420);   // the card grows first
 }
 addEventListener("pageshow", (e) => { if (e.persisted) flex?.reset(); });   // back from a project: the strip closes up again
-// both are set up when the section is about to come into view
-new IntersectionObserver((es, obs) => {
-  if (!es.some((e) => e.isIntersecting)) return;
-  obs.disconnect();
-  heat = heatwave(wall.querySelector(".wall__bg"), { colors: heatColors(field?.colors || colourway(mood)), ...HEAT, reveal: 0, dpr: touch ? 1 : 1.25 });
-  // scrolling draws it: the waves spread out of the graphite as the section comes in, and sink back as it leaves
-  let queued = 0;
-  const spread = () => { queued = 0; const t = 1 - Math.abs(wall.getBoundingClientRect().top) / innerHeight, k = Math.min(1, Math.max(0, (t - 0.3) / 0.68)); heat.set({ reveal: still ? 1 : k * k * (3 - 2 * k) }); };
-  addEventListener("scroll", () => { if (!queued) queued = requestAnimationFrame(spread); }, { passive: true });
-  addEventListener("resize", spread); spread();
+// set up ahead of time, once the landing page has settled (or right away if someone scrolls on before that)
+let prepared = false;
+function prepareProjects() {
+  if (prepared) return; prepared = true;
+  const bg = wall.querySelector(".wall__bg");
+  // the waves are soft, so half resolution is plenty; the film grain is the same light layer as everywhere else
+  heat = heatwave(bg, { colors: heatColors(field?.colors || colourway(mood)), ...HEAT, dpr: 0.5 });
+  addGrain(bg, "dark");
   flex = flexCarousel(document.getElementById("flex"), {
     items: PROJECTS.map((p) => ({ src: `/img/projects/${p.id}.webp`, name: p.name.toLowerCase(), pos: p.pos })),
     onChange: (i) => { here = PROJECTS[i].id; sync(); },
     onSelect: openProject,
+    onMotion: (on) => { if (!still && !calmed) logoFx?.set({ paused: on }); },   // the logo holds still while the cards move
   });
   if (!flex) wall.classList.add("is-plain");   // no WebGL: the links show
   else if (here !== PROJECTS[0].id) flex.goTo(PROJECTS.findIndex((p) => p.id === here));
-}, { rootMargin: "80% 0px" }).observe(wall);
+}
+new IntersectionObserver((es, obs) => { if (es.some((e) => e.isIntersecting)) { obs.disconnect(); prepareProjects(); } }).observe(wall);
+// the heatwave glows up when the section scrolls in, and dims again when it's left
+new IntersectionObserver((es) => { const r = es[es.length - 1].intersectionRatio; if (r > 0.3) wall.classList.add("is-lit"); else if (r < 0.12) wall.classList.remove("is-lit"); }, { threshold: [0, 0.1, 0.32] }).observe(wall);
 
 // ---------------- elsewhere: one screen each, the whole screen is the link ----------------
 const bands = ELSEWHERE.map((e) => {
@@ -95,12 +97,12 @@ const BAND_FX = {
   makerworld: (el) => flexy(el.parentElement, { href: ELSEWHERE.find((e) => e.id === "makerworld").href }),
 };
 const bandFx = {};
-bands.forEach((b) => new IntersectionObserver((es, obs) => {
-  if (!es.some((e) => e.isIntersecting)) return;
-  obs.disconnect();
+function prepareBand(b) {
+  if (b.id in bandFx) return;
   const bg = b.querySelector(".band__bg");
-  bandFx[b.id] = BAND_FX[b.id](bg); addGrain(bg, "dark");
-}, { rootMargin: "25% 0px" }).observe(b));
+  bandFx[b.id] = BAND_FX[b.id](bg); addGrain(bg, "dark"); bandFx[b.id]?.prepare?.();
+}
+bands.forEach((b) => new IntersectionObserver((es, obs) => { if (es.some((e) => e.isIntersecting)) { obs.disconnect(); prepareBand(b); } }, { rootMargin: "25% 0px" }).observe(b));
 
 // the copyright sits on the last screen; there is no footer
 const copy = document.createElement("p");
@@ -140,7 +142,7 @@ function colourway(id) {
 // the heatwave behind the projects burns in the same colours, over the same graphite
 // (toned down the way the hero's softness tones its own)
 const heatColors = (c) => c.slice(-4).map((v, i) => blend(v, "#141517", i ? 0.14 : 0));
-const HEAT = { grain: touch ? 0.09 : 0.13, speed: 0.6, opacity: 1, clickWave: false };
+const HEAT = { grain: 0, speed: 0.6, intro: false, clickWave: false };
 const DAILY = ORDER[(new Date().getDay() + 6) % 7];
 let mood = DAILY;
 const moodBtn = document.getElementById("mood"), moodWrap = document.getElementById("mood-wrap");
@@ -260,6 +262,9 @@ function showSite() {
   root.classList.remove("intro", "logo-in");
   root.classList.add("ready");
   setTimeout(settleLogo, still ? 0 : 1300);   // after the glide into the corner
+  // then, while the landing page is being looked at, the next screens get ready, so nothing has to load during a scroll
+  setTimeout(prepareProjects, still ? 0 : 1900);
+  setTimeout(() => prepareBand(bands.find((b) => b.id === "makerworld")), still ? 0 : 3600);
   // as the page appears, the sky for the time of day plays once above the clock
   if (!still) setTimeout(() => showSky(4200), 700);
 }
