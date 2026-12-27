@@ -1,5 +1,5 @@
-import * as store from "./store.js?v=4";
-import * as numbers from "./numbers.js?v=4";
+import * as store from "./store.js?v=5";
+import * as numbers from "./numbers.js?v=5";
 
 const app = document.getElementById("app");
 const toast = document.getElementById("toast");
@@ -15,8 +15,9 @@ const STAGES = [
 ];
 const INSTAGRAM = [["", "Insta not tested"], ["good", "Worked on Insta"], ["bad", "Failed on Insta"]];
 const stageIndex = (id) => STAGES.findIndex(([stage]) => stage === id);
-const TABS = [["script", "Script"], ["frames", "First frames"], ["video", "Video"]];
-const tabsOf = (video) => [...(video.idea ? [["idea", "Idea"]] : []), ...TABS, ...(numbersOf(video) ? [["numbers", "Numbers"]] : [])];
+const TABS = [["script", "Script"], ["frames", "Frames"], ["video", "Video"]];
+const finished = (video) => Boolean(video.video) || stageIndex(stageOf(video)) >= stageIndex("check");
+const tabsOf = (video) => [...(video.idea ? [["idea", "Idea"]] : []), ...TABS, ...(finished(video) ? [["post", "Post"]] : []), ...(numbersOf(video) ? [["numbers", "Numbers"]] : [])];
 const KEY_LINK = "https://github.com/settings/personal-access-tokens/new?name=Video+studio&description=Login+for+gabrielschwarz.com%2Fstudio&expires_in=366&contents=write";
 
 const ACCENTS = ["flare", "ember", "solar", "volt", "mint", "aqua", "ultraviolet"];
@@ -39,6 +40,7 @@ let videos = null;            // list written by Claude
 const reviews = new Map();    // video id -> Doc with Gabriel's answers
 let ideas = null;             // Doc with the ideas sent from this page
 let youtube = null;           // Doc with the numbers from YouTube Studio and which upload is which video
+let posts = null;             // Doc with titles, descriptions and comments for posting, loaded when first needed
 let extension = null;         // what the Chrome extension last said, null without it
 let redrawNumbers = null;     // draws the numbers on screen again
 let askedAt = 0;              // when this page last asked for all numbers
@@ -111,7 +113,7 @@ function showStatus(state, message = "") {
   toast.showPopover();
 }
 
-const unsaved = () => [ideas, youtube, ...reviews.values()].filter((doc) => doc?.dirty);
+const unsaved = () => [ideas, youtube, posts, ...reviews.values()].filter((doc) => doc?.dirty);
 const flushAll = () => Promise.allSettled(unsaved().map((doc) => doc.flush()));
 
 // pictures load when they come near the screen
@@ -183,7 +185,7 @@ function statePicker(video, onChange) {
 // Instagram is where finished videos are tested. His verdict, not a number.
 const instagramOf = (video) => reviews.get(video.id)?.value.instagram?.result ?? "";
 function instagramPicker(video, onChange) {
-  if (!video.video && stageIndex(stageOf(video)) < stageIndex("check")) return null;
+  if (!finished(video)) return null;
   const show = (result) => { node.dataset.result = result; };
   const now = instagramOf(video);
   const node = picker(`Instagram test of ${video.title}`, INSTAGRAM, now, (result) => {
@@ -250,6 +252,7 @@ async function logout(event) {
   videos = null;
   ideas = null;
   youtube = null;
+  posts = null;
   reviews.clear();
   view++;
   if (toast.matches(":popover-open")) toast.hidePopover();
@@ -285,7 +288,7 @@ const countTile = (label, count, unit) => h("div", { class: "tile card half" },
 function videoRow(video) {
   const { stage, text } = stateOf(video);
   const now = stageIndex(stage);
-  const tab = { idea: video.idea && "idea", frames: "frames", check: "video", ready: "video", posted: "video" }[stage] ?? "script";
+  const tab = { idea: video.idea && "idea", frames: "frames", check: "video", ready: "post", posted: "video" }[stage] ?? "script";
   return h("li", { class: `row${instagramOf(video) === "bad" ? " failed" : ""}`, "data-video": video.id },
     thumb(video),
     h("div", {}, h("a", { class: "name", href: `#/${video.id}/${tab}` }, video.title), h("p", { class: "label" }, details(video))),
@@ -320,6 +323,7 @@ function showOverview() {
       h("a", { class: "button outline add", href: "#/new", "aria-label": "New video" }, icon("plus"), h("span", {}, "New video")),
       iconButton("logout", "Log out", { onclick: logout })),
     tiles,
+    worksLink(),
     numbersSection(),
     Object.entries(groups).filter(([, list]) => list.length).map(([name, list]) => h("section", {},
       h("h2", {}, name), h("ul", { class: "rows card" }, list.map(videoRow)))),
@@ -413,7 +417,7 @@ async function showVideo(video, tab, mine) {
         h("a", { href: `#/${video.id}/${id}`, "aria-current": id === tab ? "page" : null }, name))),
       h("div", { class: "pickstate" }, h("span", { class: "label", "aria-hidden": "true" }, "State"), statePicker(video), instagramPicker(video))),
     body);
-  const page = { idea: ideaPage, script: scriptPage, frames: framesPage, video: videoPage, numbers: numbersPage }[tab];
+  const page = { idea: ideaPage, script: scriptPage, frames: framesPage, video: videoPage, post: postPage, numbers: numbersPage }[tab];
   try {
     const content = await page(video, doc);
     if (mine !== view) return;
@@ -671,6 +675,165 @@ async function videoPage(video, doc) {
       h("a", { class: "button outline", href: video.video.url, target: "_blank", rel: "noopener" }, "Watch the video"),
       h("label", { for: "video-note" }, "What should change?"),
       note)), decision.bar];
+}
+
+/* ---------- everything needed to post it ---------- */
+
+function copyButton(label, text) {
+  const name = h("span", {}, "Copy");
+  let timer = 0;
+  return h("button", { type: "button", class: "outline copy", "aria-label": label, onclick: async () => {
+    try {
+      await navigator.clipboard.writeText(text());
+      name.textContent = "Copied";
+    } catch {
+      name.textContent = "Not allowed";
+    }
+    clearTimeout(timer);
+    timer = setTimeout(() => { name.textContent = "Copy"; }, 1600);
+  } }, name);
+}
+
+// Phones get the share sheet, which can save to Photos. Everything else gets a download.
+function saveButton(sha, name) {
+  const type = "image/jpeg";
+  const button = h("button", { type: "button", class: "outline", disabled: true }, "Save thumbnail");
+  store.file(sha, type).then((blob) => {
+    const file = new File([blob], name, { type });
+    const share = matchMedia("(pointer: coarse)").matches && navigator.canShare?.({ files: [file] });
+    button.disabled = false;
+    button.addEventListener("click", () => {
+      if (share) return navigator.share({ files: [file] }).catch(() => {});
+      const url = URL.createObjectURL(file);
+      h("a", { href: url, download: name }).click();
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
+    });
+  }, () => { button.textContent = "Thumbnail could not be loaded"; });
+  return button;
+}
+
+async function postPage(video) {
+  const [doc, files] = await Promise.all([posts ?? store.Doc.load("posts.json", { videos: {} }, showStatus), store.listFolder("posts")]);
+  posts ??= doc;
+  const kit = posts.value.videos[video.id];
+  if (!kit) return [h("p", { class: "empty" }, "Claude writes the title and description once the video is finished.")];
+  const picture = files.get(`${video.id}.jpg`);
+  const field = (name, label, max) => {
+    const area = h("textarea", { id: `post-${name}`, rows: "1", maxlength: max, value: kit[name] });
+    area.addEventListener("input", () => {
+      if (name === "title") area.value = area.value.replace(/\n/g, " ");
+      const now = area.value;
+      grow(area);
+      posts.change(`${video.id}: ${label.toLowerCase()} changed`, (value) => { (value.videos[video.id] ??= {})[name] = now; });
+    });
+    requestAnimationFrame(() => grow(area));
+    return { area, node: h("div", { class: "field" }, h("label", { for: `post-${name}` }, label), copyButton(`Copy ${label.toLowerCase()}`, () => area.value), area) };
+  };
+  const title = field("title", "Title", 100);  // YouTube allows 100 characters
+  const description = field("description", "Description", 5000);
+  const comment = field("comment", "Comment to pin", 1000);
+  return [h("div", { class: "final" },
+    h("div", { class: "side" },
+      h("div", { class: "poster" }, privateImage(video.thumbSha, `Thumbnail of ${video.title}`)),
+      picture && saveButton(picture, `${video.id}.jpg`)),
+    h("div", { class: "card kit" },
+      kit.note && h("p", { class: "hint" }, kit.note),
+      title.node, description.node, comment.node,
+      h("div", { class: "field" }, h("p", { class: "label" }, "Title and description in one, for Instagram and TikTok"), copyButton("Copy title and description", () => `${title.area.value}\n\n${description.area.value}`)),
+      kit.file && h("div", { class: "field" }, h("p", { class: "label" }, "Video file on your PC"), copyButton("Copy the file path", () => kit.file), h("p", { class: "path" }, kit.file)),
+      video.video && h("a", { class: "button outline", href: video.video.url, target: "_blank", rel: "noopener" }, "Watch the video")))];
+}
+
+/* ---------- what works ---------- */
+
+const GROUPS = [["good", "Worked"], ["bad", "Failed"], ["", "Not tested"]];
+const shortName = (video) => video.label.replace("Episode", "Ep");
+const testedCount = (result) => videos.filter((video) => finished(video) && instagramOf(video) === result).length;
+const testedText = () => `${testedCount("good")} worked on Insta, ${testedCount("bad")} failed`;
+
+function worksLink() {
+  if (!testedCount("good") && !testedCount("bad")) return null;
+  return h("a", { class: "card install link", href: "#/works" }, h("span", {}, h("b", {}, "What works"), h("span", { class: "label" }, testedText())), icon("next"));
+}
+
+// Where most viewers leave within 5 seconds. The first 10 seconds are left out, because every video loses most people there.
+function biggestLoss(retention) {
+  const end = retention[retention.length - 1][0];
+  let worst = { size: 0 };
+  for (let from = 10; from + 5 <= end - 3; from++) {
+    const size = numbers.valueAt(retention, from) - numbers.valueAt(retention, from + 5);
+    if (size > worst.size) worst = { from, size };
+  }
+  return worst.size ? worst : null;
+}
+
+function worksCard(video, opening, sha) {
+  const data = numbersOf(video);
+  const retention = data?.retention;
+  const loss = retention && biggestLoss(retention);
+  const cell = (label, value) => h("div", {}, h("dt", {}, label), h("dd", {}, value));
+  return h("li", { class: `card proof${instagramOf(video) === "bad" ? " failed" : ""}` },
+    h("div", { class: "thumb" }, privateImage(sha ?? video.thumbSha, "")),
+    h("div", {},
+      h("p", { class: "label" }, details(video)),
+      h("a", { class: "name", href: `#/${video.id}/${data ? "numbers" : "video"}` }, opening ? `\u201c${opening}\u201d` : video.title),
+      data
+        ? h("dl", {},
+          cell("Stayed", percent(stayedOf(data), 0)), cell("Watched", percent(watchedOf(data), 0)),
+          retention && cell("Still there at 0:10", percent(numbers.valueAt(retention, 10), 0)),
+          loss && cell("Biggest loss after that", `${points(Math.round(loss.size))} pts, ${clock(loss.from)} to ${clock(loss.from + 5)}`))
+        : h("p", { class: "label" }, "Not on YouTube yet")));
+}
+
+function curvesCard() {
+  const measured = videos.map((video) => ({ video, retention: numbersOf(video)?.retention })).filter(({ retention }) => retention);
+  if (!measured.length) return null;
+  const kinds = { good: "worked", bad: "missed", "": "untested" };
+  const series = measured.map(({ video, retention }) => ({ name: shortName(video), kind: kinds[instagramOf(video)], points: retention }));
+  const longest = Math.max(...measured.map(({ retention }) => retention[retention.length - 1][0]));
+  const place = h("div", {});
+  const buttons = [["First 30 seconds", 30], ["Whole video", longest]].map(([name, until]) => h("button", { type: "button", onclick: () => draw(until) }, name));
+  const draw = (until) => {
+    buttons.forEach((button, index) => button.setAttribute("aria-pressed", String((index === 0) === (until === 30))));
+    const step = until === 30 ? 5 : 30;
+    place.replaceChildren(numbers.lines({ series, until, label: `Share of viewers still watching, one line per video: ${series.map(({ name }) => name).join(", ")}`,
+      formatX: clock, formatY: (value) => percent(value, 0), marksX: Array.from({ length: Math.floor(until / step) + 1 }, (_, index) => index * step) }));
+  };
+  draw(30);
+  return h("section", { class: "card plot" },
+    h("div", { class: "plothead" },
+      h("div", {}, h("h2", {}, "Still watching"), h("p", { class: "label" }, "From YouTube, up to 2 days after posting. Above 100% means watched again.")),
+      h("div", { class: "segments" }, buttons)),
+    place,
+    h("p", { class: "legend label" }, GROUPS.filter(([id]) => series.some(({ kind }) => kind === kinds[id])).map(([id, name]) => h("span", {}, h("i", { class: kinds[id], "aria-hidden": "true" }), id ? `${name} on Insta` : name))));
+}
+
+async function showWorks(mine) {
+  const body = h("div", { class: "works" }, h("p", { class: "empty" }, "Loading\u2026"));
+  showPage(
+    h("a", { class: "back", href: "#/" }, icon("back"), "All videos"),
+    h("header", { class: "top" }, h("div", {}, h("h1", {}, "What works"), h("p", { class: "label" }, testedText()))),
+    body);
+  try {
+    const [works, frames] = await Promise.all([store.readJson("works.json", {}), store.listFolder("hooks")]);
+    if (mine !== view) return;
+    const list = videos.filter(finished);
+    const tested = Object.keys(works.rated ?? {}).length;
+    body.replaceChildren(...[
+      works.notes && h("section", { class: "card notes" },
+        h("h2", {}, "What the good ones have in common"),
+        h("ul", {}, works.notes.map(({ title, text }) => h("li", {}, h("b", {}, title), h("p", {}, text)))),
+        works.next && h("p", { class: "hint" }, h("b", {}, "For the next script: "), works.next),
+        h("p", { class: "label" }, `Written by Claude on ${day(works.at)} from ${plural(tested, "tested video")}. Too few to prove anything, so read them as hints.`)),
+      curvesCard(),
+      h("div", { class: "groups" }, GROUPS.map(([id, name]) => {
+        const group = list.filter((video) => instagramOf(video) === id);
+        return group.length > 0 && h("section", { class: id ? "" : "wide" }, h("h2", {}, name), h("ul", {}, group.map((video) => worksCard(video, works.openings?.[video.id], frames.get(`${video.id}.webp`)))));
+      }).filter(Boolean)),
+    ].filter(Boolean));
+  } catch (error) {
+    if (mine === view) body.replaceChildren(h("p", { class: "empty error" }, error.message));
+  }
 }
 
 /* ---------- numbers from YouTube ---------- */
@@ -933,6 +1096,7 @@ function route() {
   const tabs = video ? tabsOf(video).map(([name]) => name) : [];
   if (video) showVideo(video, tabs.includes(tab) ? tab : tabs[0], mine);
   else if (id === "new") showNew();
+  else if (id === "works") showWorks(mine);
   else showOverview();
   window.scrollTo(0, 0);
 }
@@ -951,6 +1115,7 @@ async function load() {
   });
   ideas = sent;
   youtube = measured;
+  posts = null;
   videos = all;
   keepNumbers();
   loadedAt = Date.now();
@@ -965,7 +1130,7 @@ async function start() {
 
 // Coming back to the overview shows what Claude added in the meantime.
 document.addEventListener("visibilitychange", async () => {
-  const onOverview = () => videos && !videos.some(({ id }) => location.hash.startsWith(`#/${id}/`)) && location.hash !== "#/new";
+  const onOverview = () => videos && !videos.some(({ id }) => location.hash.startsWith(`#/${id}/`)) && !["#/new", "#/works"].includes(location.hash);
   if (document.hidden || !onOverview() || unsaved().length || Date.now() - loadedAt < 60000) return;
   loadedAt = Date.now();
   await load().catch(() => {});

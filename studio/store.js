@@ -103,19 +103,20 @@ export async function listFolder(path) {
 }
 
 export async function picture(sha) {
-  if (pictures.has(sha)) return pictures.get(sha);
+  if (!pictures.has(sha)) pictures.set(sha, URL.createObjectURL(await file(sha, "image/webp")));
+  return pictures.get(sha);
+}
+
+export async function file(sha, type) {
   const cache = await globalThis.caches?.open(PICTURES);
   const address = `/studio/picture/${sha}`;
   let response = await cache?.match(address);
   if (!response) {
-    response = await call(`/git/blobs/${sha}`, { raw: true });
-    const blob = await response.blob();
-    response = new Response(blob, { headers: { "Content-Type": "image/webp" } });
+    const blob = await (await call(`/git/blobs/${sha}`, { raw: true })).blob();
+    response = new Response(blob, { headers: { "Content-Type": type } });
     await cache?.put(address, response.clone());
   }
-  const url = URL.createObjectURL(await response.blob());
-  pictures.set(sha, url);
-  return url;
+  return response.blob();
 }
 
 // A document that is changed in small steps. Steps are kept until GitHub has them. If another
