@@ -351,7 +351,7 @@ function showNew() {
   title.addEventListener("input", update);
   showPage(
     h("a", { class: "back", href: "#/" }, icon("back"), "All videos"),
-    h("header", { class: "top" }, h("div", {}, h("h1", {}, "New video"), h("p", { class: "label" }, "The first script draft appears here within about an hour, between 8 and 23."))),
+    h("header", { class: "top" }, h("div", {}, h("h1", {}, "New video"), h("p", { class: "label" }, "Claude starts on it within a few minutes. The script draft then appears here."))),
     h("form", {
       class: "new card",
       onsubmit: async (event) => {
