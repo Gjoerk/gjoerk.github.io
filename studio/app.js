@@ -160,6 +160,7 @@ function stageOf(video) {
 function stateOf(video) {
   const stage = stageOf(video);
   if (stage === "idea" && video.idea) return { stage, waiting: false, text: "Claude writes the first draft" };
+  if (stage === "script" && !video.script) return { stage, waiting: false, text: "Claude writes the script" };
   const part = { script: "script", frames: "frames", check: "video" }[stage];
   if (!part || !video[part]) return { stage, waiting: false, text: STAGES[stageIndex(stage)][1] };
   const { status } = answer(video, part);
