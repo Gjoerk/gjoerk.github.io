@@ -1,10 +1,10 @@
-import { grainient } from "./grainient.js?v=202612201516";
-import { optionWheel } from "./wheel.js?v=202612201516";
-import { filmGrain } from "./grain.js?v=202612201516";
-import { drum } from "./drum.js?v=202612201516";
-import { metallicPaint } from "./metallic.js?v=202612201516";
-import { vinyl } from "./vinyl.js?v=202612201516";
-import { flexy } from "./flexy.js?v=202612201516";
+import { grainient } from "./grainient.js?v=202612271524";
+import { optionWheel } from "./wheel.js?v=202612271524";
+import { filmGrain } from "./grain.js?v=202612271524";
+import { drum } from "./drum.js?v=202612271524";
+import { metallicPaint } from "./metallic.js?v=202612271524";
+import { vinyl } from "./vinyl.js?v=202612271524";
+import { flexy } from "./flexy.js?v=202612271524";
 
 const root = document.documentElement;
 const still = root.classList.contains("still");
@@ -57,7 +57,7 @@ function paintCards() {}   // (the chrome cards used to take the day's colour; t
 new IntersectionObserver((es, obs) => {
   if (!es.some((e) => e.isIntersecting)) return;
   obs.disconnect();
-  import("./pouch.js?v=202612201516").then(({ mountPouches }) => mountPouches({
+  import("./pouch.js?v=202612271524").then(({ mountPouches }) => mountPouches({
     cards, projects: PROJECTS, still,
     // in the carousel only the card at the front can be torn open
     tearAllowed: (a) => !drumFx || a.classList.contains("is-front"),
@@ -156,7 +156,7 @@ const bands = ELSEWHERE.map((e) => {
 });
 const BAND_FX = {
   soundcloud: () => null,
-  makerworld: (el) => flexy(el.parentElement, { href: ELSEWHERE.find((e) => e.id === "makerworld").href, src: "/models/flexy-ring.bin" }),
+  makerworld: (el) => flexy(el.parentElement, { href: ELSEWHERE.find((e) => e.id === "makerworld").href }),
 };
 const bandFx = {};
 bands.forEach((b) => new IntersectionObserver((es, obs) => {
