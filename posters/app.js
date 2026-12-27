@@ -1,8 +1,8 @@
-import * as store from "./store.js?v=2";
-import * as render from "./render.js?v=2";
-import * as editor from "./editor.js?v=2";
-import { offer } from "./control.js?v=2";
-import { h, icon, iconButton, say, dialog, lazy } from "./ui.js?v=2";
+import * as store from "./store.js?v=3";
+import * as render from "./render.js?v=3";
+import * as editor from "./editor.js?v=3";
+import { offer } from "./control.js?v=3";
+import { h, icon, iconButton, say, dialog, lazy } from "./ui.js?v=3";
 
 const app = document.getElementById("app");
 const ACCENTS = ["flare", "ember", "solar", "volt", "mint", "aqua", "ultraviolet"];  // same colour of the day as the studio
@@ -96,7 +96,7 @@ async function start() {
 
 const today = new Date();
 document.documentElement.dataset.accent = ACCENTS[Math.floor((today - today.getTimezoneOffset() * 60000) / 86400000) % ACCENTS.length];
-render.onReady(editor.loaded);
+render.onReady(editor.loaded, editor.renewed);
 offer({ refresh: store.refresh });
 window.addEventListener("hashchange", () => { if (store.hasKey()) route(); });
 

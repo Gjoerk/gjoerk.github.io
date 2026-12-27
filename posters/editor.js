@@ -1,8 +1,8 @@
-import * as store from "./store.js?v=2";
-import * as render from "./render.js?v=2";
-import * as fx from "./fx.js?v=2";
-import * as fonts from "./fonts.js?v=2";
-import { h, icon, iconButton, say, dialog, lazy } from "./ui.js?v=2";
+import * as store from "./store.js?v=3";
+import * as render from "./render.js?v=3";
+import * as fx from "./fx.js?v=3";
+import * as fonts from "./fonts.js?v=3";
+import { h, icon, iconButton, say, dialog, lazy } from "./ui.js?v=3";
 
 const clone = (value) => JSON.parse(JSON.stringify(value));
 const makeId = () => Array.from(crypto.getRandomValues(new Uint8Array(6)), (byte) => byte.toString(36).padStart(2, "0")).join("");
@@ -55,11 +55,16 @@ function commit() {
 function touched() {
   design.changed = new Date().toISOString();
   keep(design);
-  ui.status.textContent = "Saving…";
-  clearTimeout(saveTimer);
-  saveTimer = setTimeout(() => save().catch(() => {}), 4000);
+  showState();
+  saveSoon();
   ui.undo.disabled = step === 0;
   ui.redo.disabled = step === history.length - 1;
+}
+// older texts got a new frame while drawing: that belongs to the same step
+let renewing = 0;
+export function renewed() {
+  clearTimeout(renewing);
+  renewing = setTimeout(() => { if (!design) return; history[step] = snapshot(); touched(); redraw(); drawSettings(); }, 50);
 }
 function travel(by) {
   if (editing) editing.finish();
@@ -74,29 +79,49 @@ function travel(by) {
   drawSettings();
 }
 
-function save() {
+// Saves by itself soon after a change, but not more often than GitHub likes.
+let lastSave = 0;
+function saveSoon(wait = 2000) {
   clearTimeout(saveTimer);
-  return (saving ??= (async () => {
-    try {
-      while (snapshot() !== saved) {
-        const sending = snapshot(), value = clone(design), status = ui.status;
-        const sheet = fx.canvas(480, 480 * value.h / value.w), pen = sheet.getContext("2d");
-        pen.imageSmoothingQuality = "high";
-        pen.drawImage(ui.sheet, 0, 0, sheet.width, sheet.height);
-        const thumb = await new Promise((resolve) => sheet.toBlob(resolve, "image/webp", .85));
-        const folder = `designs/${value.id}`;
-        await store.write(`${folder}/design.json`, new Blob([`${JSON.stringify(value, null, 1)}\n`]), `Save ${value.name}`);
-        if (thumb) await store.write(`${folder}/thumb.webp`, thumb, `Picture of ${value.name}`);
-        saved = sending;
-        if (design?.id !== value.id) break;
-        status.textContent = snapshot() === saved ? "Saved" : "Saving…";
-      }
-    } catch (error) {
-      if (ui.status) ui.status.textContent = "Not saved";
-      say(`Not saved: ${error.message} Your work is kept in this browser.`, { bad: true, action: "Try again", run: () => save().catch(() => {}) });
+  saveTimer = setTimeout(async () => {
+    if (saving) return saveSoon();
+    try { await store_(); } catch { if (design) saveSoon(20000); }
+  }, Math.max(wait, lastSave + 12000 - Date.now()));
+}
+const isSaved = () => snapshot() === saved;
+const showState = () => { if (design) ui.status.textContent = saving ? "Saving…" : isSaved() ? "Saved" : "Edited"; };
+
+function store_() {
+  if (saving) return saving;
+  if (isSaved()) { showState(); return Promise.resolve(); }
+  const sending = snapshot(), value = clone(design);
+  saving = store.write(`designs/${value.id}/design.json`, new Blob([`${JSON.stringify(value, null, 1)}\n`]), `Save ${value.name}`)
+    .then(() => { if (design?.id === value.id) saved = sending; }, (error) => {
+      say(`Not saved yet: ${error.message} Your work is kept in this browser.`, { bad: true, action: "Try again", run: () => save().catch(() => {}) });
       throw error;
-    } finally { saving = null; }
-  })());
+    }).finally(() => { saving = null; lastSave = Date.now(); showState(); });
+  showState();
+  return saving;
+}
+
+// The small picture for the overview, only when it is out of date.
+let pictured = "";
+async function storePicture() {
+  if (pictured === saved || editing) return;
+  const now = saved, { id, name, w, h: tall } = design;
+  const sheet = fx.canvas(480, 480 * tall / w), pen = sheet.getContext("2d");
+  pen.imageSmoothingQuality = "high";
+  pen.drawImage(ui.sheet, 0, 0, sheet.width, sheet.height);
+  const blob = await new Promise((resolve) => sheet.toBlob(resolve, "image/webp", .85));
+  if (blob) await store.write(`designs/${id}/thumb.webp`, blob, `Picture of ${name}`);
+  pictured = now;
+}
+
+async function save() {
+  clearTimeout(saveTimer);
+  while (design && (saving || !isSaved())) await store_();
+  showState();
+  if (design) await storePicture().catch(() => {});  // without it the overview shows the last picture
 }
 
 /* ---------- drawing ---------- */
@@ -313,7 +338,9 @@ function sizeStart(layer, grip, startX, startY) {
       layer.w = w; layer.h = tall;
       if (layer.type === "text") {
         if (side.y) layer.size = before.size * w / before.w;
-        else layer.stretch = clamp(before.stretch * w / before.w, .2, 5);
+        else layer.stretch = before.stretch * w / before.w;
+        layer.ox = before.ox * w / before.w;
+        if (side.y) layer.oy = before.oy * w / before.w;
       }
       const turn = layer.rot * Math.PI / 180, sx = middle ? 0 : side.x * (w - before.w) / 2, sy = middle ? 0 : side.y * (tall - before.h) / 2;
       layer.x = before.x + sx * Math.cos(turn) - sy * Math.sin(turn);
@@ -329,11 +356,12 @@ function type(layer) {
   if (editing) editing.finish();
   const field = h("textarea", { class: "typing", spellcheck: "false", "aria-label": "Text", value: layer.text });
   const lay = () => {
-    const size = layer.size * zoom, stretch = layer.stretch ?? 1;
+    const size = layer.size * zoom, stretch = layer.stretch ?? 1, wide = layer.w * zoom / stretch + size;
+    const x = layer.align === "left" ? size / 2 : layer.align === "right" ? wide - size / 2 : wide / 2, y = render.firstBaseline(layer) * size;
     Object.assign(field.style, {
       font: `${layer.italic ? "italic " : ""}${layer.weight} ${size}px/${layer.leading} "${layer.font}"`, letterSpacing: `${layer.tracking * size}px`, textAlign: layer.align,
-      color: layer.color, textTransform: layer.caps ? "uppercase" : "none", width: `${layer.w * zoom / stretch + size}px`, padding: `0 ${size / 2}px`, height: `${layer.text.split("\n").length * size * layer.leading + size * .3}px`,
-      transform: `translate(${layer.x * zoom}px, ${layer.y * zoom}px) rotate(${layer.rot}deg) scaleX(${stretch}) translate(-50%, -50%)`,
+      color: layer.color, textTransform: layer.caps ? "uppercase" : "none", width: `${wide}px`, padding: `0 ${size / 2}px`, height: `${layer.text.split("\n").length * size * layer.leading + size * .3}px`,
+      transform: `translate(${layer.x * zoom}px, ${layer.y * zoom}px) rotate(${layer.rot}deg) translate(${(layer.ox - layer.w / 2) * zoom}px, ${(layer.oy - layer.h / 2) * zoom}px) scaleX(${stretch}) translate(${-x}px, ${-y}px)`,
     });
   };
   field.addEventListener("input", () => { layer.text = field.value; fonts.load(layer).then(lay); render.remeasure(layer); lay(); });
@@ -748,7 +776,7 @@ function resize(w, tall) {
   const scale = Math.min(w / design.w, tall / design.h), dx = (w - design.w * scale) / 2, dy = (tall - design.h * scale) / 2;
   for (const layer of design.layers) {
     layer.x = layer.x * scale + dx; layer.y = layer.y * scale + dy; layer.w *= scale; layer.h *= scale;
-    for (const name of ["size", "stroke", "radius"]) if (layer[name]) layer[name] *= scale;
+    for (const name of ["size", "stroke", "radius", "ox", "oy"]) if (layer[name]) layer[name] *= scale;
   }
   design.w = w; design.h = tall;
   fit();
@@ -765,7 +793,7 @@ function textControls(layer) {
     h("button", { type: "button", class: "font", "aria-label": `Font: ${layer.font}`, onclick: () => chooseFont(layer, change) }, h("span", { css: { "font-family": `"${layer.font}"` } }, layer.font), icon("chevron")),
     font.weights.length > 1 ? h("label", { class: "choice" }, h("span", { class: "label" }, "Weight"), h("span", { class: "picker" }, h("select", { onchange: (event) => change(() => { layer.weight = Number(event.target.value); }) }, font.weights.map((weight) => h("option", { value: weight, selected: weight === layer.weight }, names[weight]))), icon("chevron"))) : null,
     h("div", { class: "row" },
-      segments("Alignment", [["left", "Left", "left"], ["center", "Centre", "center"], ["right", "Right", "right"]], () => layer.align, (value) => { layer.align = value; }),
+      segments("Alignment", [["left", "Left", "left"], ["center", "Centre", "center"], ["right", "Right", "right"]], () => layer.align, (value) => { layer.align = value; render.measure(layer); }),
       h("div", { class: "segments" }, h("button", { type: "button", "aria-pressed": String(Boolean(layer.caps)), title: "Capitals", onclick: () => change(() => { layer.caps = !layer.caps; }) }, "AA"),
         font.italic ? h("button", { type: "button", class: "slanted", "aria-pressed": String(Boolean(layer.italic)), title: "Italic", onclick: () => change(() => { layer.italic = !layer.italic; }) }, "I") : null)),
     swatch("Colour", () => layer.color, (value) => { layer.color = value; }),
@@ -801,7 +829,7 @@ function pictureInfo(layer) {
 
 function showExport() {
   if (editing) editing.finish();
-  let kind = "png", bleed = 3;
+  let kind = "png", bleed = 0;
   const button = h("button", { type: "button", class: "main" }, "Download");
   const about = h("p", { class: "label" }), credits = h("div", {});
   const describe = () => { const px = (mm) => Math.round((mm + 2 * bleed) / 25.4 * 300); about.textContent = `${px(design.w)} × ${px(design.h)} pixels, 300 dpi, RGB`; };
@@ -820,8 +848,8 @@ function showExport() {
     button.disabled = false;
   });
   describe();
-  dialog("Print file", h("div", { class: "fields" }, pick("File", [["png", "PNG"], ["jpg", "JPG"], ["pdf", "PDF"]], () => kind, (value) => { kind = value; }),
-    pick("Edge", [[3, "3 mm extra to cut"], [0, "Exact size"]], () => bleed, (value) => { bleed = value; }), about, credits, button));
+  dialog("Download", h("div", { class: "fields" }, pick("File", [["png", "PNG"], ["jpg", "JPG"], ["pdf", "PDF"]], () => kind, (value) => { kind = value; }),
+    pick("Edge", [[0, "Exact size"], [3, "3 mm extra to cut"]], () => bleed, (value) => { bleed = value; }), about, credits, button));
   const paths = [...new Set(design.layers.filter((layer) => layer.type === "image" && !layer.hidden).map((layer) => layer.path))];
   Promise.all(paths.map((path) => store.readJson(`${path}/asset.json`).catch(() => ({})))).then((list) => {
     const lines = [...new Set(list.flatMap((info) => (info.credits || []).filter((one) => one.credit).map(({ credit, licence, url }) => [credit, licence, url].filter(Boolean).join(", "))))];
@@ -867,6 +895,7 @@ export function open(place, value) {
   chosen = new Set(); editing = null; ui = {};
   history = [snapshot()]; step = 0;
   saved = store.files.has(`designs/${value.id}/design.json`) && !localStorage.getItem(DRAFT + value.id) ? history[0] : "";
+  pictured = store.files.has(`designs/${value.id}/thumb.webp`) ? saved : "";
   render.forget();
   life = new AbortController();
   const on = { signal: life.signal };
@@ -893,7 +922,8 @@ export function open(place, value) {
   root.className = "editor";
   root.replaceChildren(
     h("header", { class: "bar" }, h("a", { class: "button icon", href: "#", "aria-label": "All posters", title: "All posters" }, icon("back")), ui.name, ui.status, h("span", { class: "gap" }), ui.undo, ui.redo,
-      h("button", { type: "button", class: "main", onclick: showExport }, "Print file")),
+      h("button", { type: "button", class: "outline save", title: "Save now (Ctrl S)", onclick: () => save().then(() => say("Saved"), () => {}) }, "Save"),
+      h("button", { type: "button", class: "main", onclick: showExport }, "Download")),
     ui.rail, ui.panel, ui.stage, ui.settings);
 
   ui.stage.addEventListener("pointerdown", (event) => { if (!event.target.closest(".zoom")) press(event); });
@@ -917,8 +947,8 @@ export function open(place, value) {
   });
   addEventListener("keydown", keys, on);
   addEventListener("keyup", (event) => { if (event.code === "Space") { ui.space = false; ui.stage.classList.remove("grab"); } }, on);
-  addEventListener("beforeunload", (event) => { if (snapshot() !== saved && ui.status.textContent) { save().catch(() => {}); event.preventDefault(); } }, on);
-  document.addEventListener("visibilitychange", () => { if (document.hidden) { if (ui.status.textContent && snapshot() !== saved) save().catch(() => {}); } else look(); }, on);
+  addEventListener("beforeunload", (event) => { if (!isSaved() && ui.status.textContent) { save().catch(() => {}); event.preventDefault(); } }, on);
+  document.addEventListener("visibilitychange", () => { if (document.hidden) { if (ui.status.textContent && !isSaved()) save().catch(() => {}); } else look(); }, on);
   const watcher = new ResizeObserver(() => (fitted ? fit() : redraw()));
   watcher.observe(ui.stage);
   life.signal.addEventListener("abort", () => watcher.disconnect());
@@ -946,7 +976,8 @@ export async function close() {
   if (editing) editing.finish();
   clearInterval(polling);
   life.abort();
-  if (ui.status.textContent && snapshot() !== saved) await save().then(() => {}, () => {});
+  if (ui.status.textContent) await save().catch(() => {});
+  clearTimeout(saveTimer);
   if (snapshot() === saved || !ui.status.textContent) drop(design.id);  // stored, or still empty
   design = null;
   root.className = "";

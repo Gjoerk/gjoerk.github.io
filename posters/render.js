@@ -1,7 +1,7 @@
 // Draws a poster. The screen and the print file use the same code at different sizes.
-import * as fx from "./fx.js?v=2";
-import * as store from "./store.js?v=2";
-import * as fonts from "./fonts.js?v=2";
+import * as fx from "./fx.js?v=3";
+import * as store from "./store.js?v=3";
+import * as fonts from "./fonts.js?v=3";
 
 export const FORMATS = { "50 × 70 cm": [500, 700], "30 × 40 cm": [300, 400], "A3": [297, 420], "70 × 50 cm": [700, 500], "40 × 30 cm": [400, 300] };
 const LONGEST = 12000;
@@ -9,8 +9,8 @@ const LONGEST = 12000;
 /* ---------- pictures ---------- */
 
 const pictures = new Map();  // path in the repository -> ImageBitmap or promise
-let changed = () => {};
-export const onReady = (run) => { changed = run; };
+let changed = () => {}, renewed = () => {};
+export const onReady = (run, runRenewed) => { changed = run; renewed = runRenewed; };
 
 async function loadPicture(name) {
   return createImageBitmap(await store.read(name));
@@ -33,41 +33,77 @@ const ruler = document.createElement("canvas").getContext("2d");
 const fontText = (layer, size) => `${layer.italic ? "italic " : ""}${layer.weight} ${size}px "${layer.font}", sans-serif`;
 const linesOf = (layer) => (layer.caps ? layer.text.toUpperCase() : layer.text).split("\n");
 
-// Sets the size of a text layer from its words. Lengths are measured large and scaled down.
-export function measure(layer) {
+// Where the letters really are, in units of the font size. The space that fonts keep around letters is
+// left out, so that a frame at 25 mm from the edge means that the letters are 25 mm from the edge.
+// Lengths count from the anchor: the aligned side of the text, on the baseline of its first line.
+function layout(layer) {
   ruler.font = fontText(layer, 200);
   ruler.letterSpacing = `${layer.tracking * 200}px`;
-  const widest = Math.max(...linesOf(layer).map((line) => ruler.measureText(line).width - (line ? layer.tracking * 200 : 0)), 20);
-  layer.w = widest / 200 * layer.size * (layer.stretch ?? 1);
-  layer.h = (linesOf(layer).length - 1) * layer.size * layer.leading + layer.size * 1.05;
+  let left = Infinity, right = -Infinity, top = Infinity, bottom = -Infinity;
+  const lines = linesOf(layer).map((text, i) => {
+    const size = ruler.measureText(text), wide = text ? size.width / 200 - layer.tracking : 0, y = i * layer.leading;
+    const x = layer.align === "left" ? 0 : layer.align === "right" ? -wide : -wide / 2;
+    if (text.trim()) {
+      left = Math.min(left, x - size.actualBoundingBoxLeft / 200); right = Math.max(right, x + size.actualBoundingBoxRight / 200);
+      top = Math.min(top, y - size.actualBoundingBoxAscent / 200); bottom = Math.max(bottom, y + size.actualBoundingBoxDescent / 200);
+    }
+    return { text, x, y };
+  });
+  if (left === Infinity) { left = -.05; right = .05; top = -.7; bottom = 0; }
+  return { lines, left, right, top, bottom };
 }
 
-// Keeps the side the text is aligned to where it is when the words change.
+// Sets the frame of a text layer around its letters. ox and oy: from the frame's corner to the anchor.
+export function measure(layer) {
+  const { left, right, top, bottom } = layout(layer), wide = layer.size * (layer.stretch ?? 1);
+  layer.w = Math.max(.5, (right - left) * wide);
+  layer.h = Math.max(.5, (bottom - top) * layer.size);
+  layer.ox = -left * wide;
+  layer.oy = -top * layer.size;
+}
+
+// The same, and the letters stay where they are.
 export function remeasure(layer) {
-  const before = layer.w, top = layer.h;
+  const x = layer.ox - layer.w / 2, y = layer.oy - layer.h / 2;
   measure(layer);
-  const side = layer.align === "left" ? .5 : layer.align === "right" ? -.5 : 0;
-  const x = (layer.w - before) * side, y = (layer.h - top) / 2, turn = layer.rot * Math.PI / 180;
-  layer.x += x * Math.cos(turn) - y * Math.sin(turn);
-  layer.y += x * Math.sin(turn) + y * Math.cos(turn);
+  const dx = x - (layer.ox - layer.w / 2), dy = y - (layer.oy - layer.h / 2), turn = layer.rot * Math.PI / 180;
+  layer.x += dx * Math.cos(turn) - dy * Math.sin(turn);
+  layer.y += dx * Math.sin(turn) + dy * Math.cos(turn);
+}
+
+// Texts from before frames followed the letters. One that was lined up with an edge or margin is lined up again.
+function renew(layer, sheet) {
+  const old = { left: layer.x - layer.w / 2, right: layer.x + layer.w / 2, top: layer.y - layer.h / 2, bottom: layer.y + layer.h / 2 };
+  layer.ox = layer.align === "left" ? 0 : layer.align === "right" ? layer.w : layer.w / 2;
+  layer.oy = layer.size * .84;
+  remeasure(layer);
+  if (layer.rot) return;
+  const margin = Math.min(sheet.w, sheet.h) * .05, on = (value, size) => [0, margin, size - margin, size].find((line) => Math.abs(line - value) < .3);
+  const left = on(old.left, sheet.w), right = on(old.right, sheet.w), top = on(old.top, sheet.h), bottom = on(old.bottom, sheet.h);
+  if (left !== undefined) layer.x = left + layer.w / 2; else if (right !== undefined) layer.x = right - layer.w / 2;
+  if (top !== undefined) layer.y = top + layer.h / 2; else if (bottom !== undefined) layer.y = bottom - layer.h / 2;
+}
+
+// Where the anchor lies inside a text field with the same font, for typing on the poster.
+export function firstBaseline(layer) {
+  ruler.font = fontText(layer, 200);
+  const { fontBoundingBoxAscent: up, fontBoundingBoxDescent: down } = ruler.measureText("x");
+  return (layer.leading + (up - down) / 200) / 2;
 }
 
 function drawText(pen, layer, ppm) {
-  const size = layer.size * ppm, stretch = layer.stretch ?? 1;
+  const size = layer.size * ppm;
   pen.save();
-  pen.scale(stretch, 1);
+  pen.translate(layer.ox * ppm, layer.oy * ppm);
+  pen.scale(layer.stretch ?? 1, 1);
   pen.font = fontText(layer, size);
   pen.letterSpacing = `${layer.tracking * size}px`;
   pen.textBaseline = "alphabetic";
   pen.fillStyle = pen.strokeStyle = layer.color;
-  const box = layer.w * ppm / stretch;
-  linesOf(layer).forEach((line, i) => {
-    const wide = pen.measureText(line).width - layer.tracking * size;
-    const x = layer.align === "left" ? 0 : layer.align === "right" ? box - wide : (box - wide) / 2;
-    const y = size * .84 + i * size * layer.leading;
-    if (layer.outline) { pen.lineWidth = layer.outline * ppm; pen.lineJoin = "round"; pen.strokeText(line, x, y); }
-    else pen.fillText(line, x, y);
-  });
+  for (const { text, x, y } of layout(layer).lines) {
+    if (layer.outline) { pen.lineWidth = layer.outline * ppm; pen.lineJoin = "round"; pen.strokeText(text, x * size, y * size); }
+    else pen.fillText(text, x * size, y * size);
+  }
   pen.restore();
 }
 
@@ -144,7 +180,7 @@ function drawShape(pen, layer, ppm, pad, size) {
 
 // Returns { image, pad, ppm }: the layer with its effects, upright, with pad pixels around it.
 function build(layer, wanted, picture) {
-  const margin = fx.reachOf(layer.fx) + (layer.type === "text" ? layer.size * .45 : .5);
+  const margin = fx.reachOf(layer.fx) + (layer.type === "text" ? layer.size * .1 + (layer.outline || 0) + .5 : .5);
   const ppm = Math.min(wanted, LONGEST / (Math.max(layer.w, layer.h) + 2 * margin));
   const pad = Math.ceil(margin * ppm);
   let image = fx.canvas(layer.w * ppm + 2 * pad, layer.h * ppm + 2 * pad);
@@ -164,7 +200,7 @@ const cache = new Map();  // layer id -> { key, made }
 export const forget = () => cache.clear();
 export const cached = (id) => cache.get(id)?.made;
 
-function onScreen(layer, ppm, quick) {
+function onScreen(layer, ppm, quick, sheet) {
   const kept = cache.get(layer.id);
   const key = `${ppm.toFixed(3)} ${looks(layer)}`;
   if (kept?.key === key) return kept.made;
@@ -175,9 +211,10 @@ function onScreen(layer, ppm, quick) {
     if (!picture) return kept?.made;
   }
   if (layer.type === "text" && !fonts.isReady(layer)) {
-    fonts.load(layer).then(() => { remeasure(layer); changed(); });
+    fonts.load(layer).then(() => { if (layer.ox !== undefined) remeasure(layer); changed(); });
     return kept?.made;
   }
+  if (layer.type === "text" && layer.ox === undefined) { renew(layer, sheet); renewed(); return onScreen(layer, ppm, quick, sheet); }
   const made = build(layer, ppm, picture);
   cache.set(layer.id, { key, made });
   return made;
@@ -220,7 +257,7 @@ export function draw(target, design, ppm, { quickId, skipId } = {}) {
   pen.drawImage(kept.image, 0, 0);
   for (const layer of design.layers) {
     if (layer.hidden || layer.id === skipId) continue;
-    const made = onScreen(layer, ppm, layer.id === quickId);
+    const made = onScreen(layer, ppm, layer.id === quickId, design);
     if (made) place(pen, layer, made, ppm);
   }
   if (finished) target.getContext("2d").drawImage(fx.apply(sheet, design.finish, ppm), 0, 0);
