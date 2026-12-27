@@ -45,6 +45,22 @@ export function valueAt(points, x) {
   return y0 + ((y1 - y0) * (x - x0)) / (x1 - x0);
 }
 
+// Draws the plot whenever its width changes, and lets the arrow keys move through it.
+function reactTo(box, paint, show, move) {
+  box.addEventListener("focus", () => { if (box.matches(":focus-visible")) show(); });
+  box.addEventListener("keydown", (event) => {
+    const step = { ArrowLeft: -1, ArrowRight: 1 }[event.key];
+    if (!step) return;
+    event.preventDefault();
+    move(step);
+  });
+  let drawnWidth = 0;
+  new ResizeObserver(([{ contentRect }]) => {
+    const width = Math.floor(contentRect.width);
+    if (width && width !== drawnWidth) paint(drawnWidth = width);
+  }).observe(box);
+}
+
 // One line with a filled area, or bars. Pointer or arrow keys show the value at any place.
 export function chart({ points, bars = false, height = 220, label, formatX, formatY, marksX }) {
   const box = document.createElement("div");
@@ -106,17 +122,76 @@ export function chart({ points, bars = false, height = 220, label, formatX, form
     box.replaceChildren(svg, tip);
   }
 
-  box.addEventListener("focus", () => { if (box.matches(":focus-visible")) show(at); });
-  box.addEventListener("keydown", (event) => {
-    const move = { ArrowLeft: -1, ArrowRight: 1 }[event.key];
-    if (!move) return;
-    event.preventDefault();
-    show(at + move);
+  reactTo(box, paint, () => show(at), (move) => show(at + move));
+  return box;
+}
+
+// Several lines of percentages in one plot, each with its name at the end. `kind` sets the look of a line.
+export function lines({ series, until, height = 300, label, formatX, formatY, marksX }) {
+  const box = document.createElement("div");
+  box.className = "chart";
+  box.tabIndex = 0;
+  box.setAttribute("role", "img");
+  box.setAttribute("aria-label", label);
+  const tip = document.createElement("div");
+  tip.className = "tip list";
+  tip.hidden = true;
+  const shown = series.map((line) => {
+    const end = Math.min(until, line.points[line.points.length - 1][0]);
+    return { ...line, end, points: [...line.points.filter(([at]) => at < end), [end, valueAt(line.points, end)]] };
   });
-  let drawnWidth = 0;
-  new ResizeObserver(([{ contentRect }]) => {
-    const width = Math.floor(contentRect.width);
-    if (width && width !== drawnWidth) paint(drawnWidth = width);
-  }).observe(box);
+  const top = Math.max(100, ...shown.flatMap(({ points }) => points.map(([, y]) => y)));
+  const levels = Array.from({ length: Math.floor(top / 50) + 1 }, (_, index) => index * 50);
+  let at = 0;
+  let show = () => {};
+
+  function paint(width) {
+    const edge = { left: 44, right: 44, top: 12, bottom: 28 };
+    const x = (value) => edge.left + (value / until) * (width - edge.left - edge.right);
+    const y = (value) => height - edge.bottom - (value / top) * (height - edge.top - edge.bottom);
+    const cross = draw("line", { class: "cross", y1: edge.top, y2: height - edge.bottom, visibility: "hidden" });
+    // names that would touch are pushed apart
+    const names = shown.map(({ name, end, points }) => ({ name, x: x(end) + 6, y: y(points[points.length - 1][1]) + 4 })).sort((a, b) => a.y - b.y);
+    names.forEach((name, index) => {
+      for (const other of names.slice(0, index)) if (Math.abs(other.x - name.x) < 44 && name.y - other.y < 15) name.y = other.y + 15;
+    });
+    const svg = draw("svg", { viewBox: `0 0 ${width} ${height}`, width, height, "aria-hidden": "true" },
+      ...levels.flatMap((level) => [
+        draw("line", { class: "grid", x1: edge.left, x2: width - edge.right, y1: y(level), y2: y(level) }),
+        draw("text", { x: edge.left - 8, y: y(level) + 4, "text-anchor": "end" }, formatY(level)),
+      ]),
+      ...marksX.map((mark) => draw("text", { x: x(mark), y: height - 6, "text-anchor": "middle" }, formatX(mark))),
+      cross,
+      ...shown.map(({ kind, points }) => draw("path", { class: `curve ${kind}`, d: points.map(([a, b], index) => `${index ? "L" : "M"}${x(a).toFixed(1)} ${y(b).toFixed(1)}`).join("") })),
+      ...names.map((name) => draw("text", { class: "name", x: name.x, y: name.y }, name.name)));
+    show = (second) => {
+      at = Math.max(0, Math.min(Math.floor(until), Math.round(second)));
+      for (const name of ["x1", "x2"]) cross.setAttribute(name, x(at));
+      cross.setAttribute("visibility", "visible");
+      const time = document.createElement("b");
+      time.textContent = formatX(at);
+      const rows = shown.filter(({ end }) => at <= end).map(({ name, points }) => ({ name, value: valueAt(points, at) })).sort((a, b) => b.value - a.value)
+        .map(({ name, value }) => {
+          const [row, number] = [document.createElement("span"), document.createElement("b")];
+          number.textContent = formatY(value);
+          row.append(`${name} `, number);
+          return row;
+        });
+      tip.replaceChildren(time, ...rows);
+      tip.hidden = false;
+      const right = x(at) + 12;
+      tip.style.left = `${right + tip.offsetWidth > width ? x(at) - tip.offsetWidth - 12 : right}px`;
+    };
+    const hide = () => {
+      tip.hidden = true;
+      cross.setAttribute("visibility", "hidden");
+    };
+    svg.addEventListener("pointermove", (event) => show(((event.clientX - svg.getBoundingClientRect().left - edge.left) / (width - edge.left - edge.right)) * until));
+    svg.addEventListener("pointerleave", hide);
+    box.onblur = hide;
+    box.replaceChildren(svg, tip);
+  }
+
+  reactTo(box, paint, () => show(at), (move) => show(at + move));
   return box;
 }
