@@ -157,26 +157,25 @@ html.ready .mood-wrap, html.ready .clock { opacity: 1; }
 .flex.is-dragging { cursor: grabbing; }
 /* the strip fades out before it reaches the section names on the left */
 .flex__canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; transform: translateY(102%); will-change: transform; -webkit-mask-image: linear-gradient(90deg, transparent 4%, #000 calc(var(--nav-w) * .95)); mask-image: linear-gradient(90deg, transparent 4%, #000 calc(var(--nav-w) * .95)); }
-/* the arrows below the middle card come last; they glide outward together, with a glint running to the tip */
-.swipe { position: absolute; z-index: 2; left: 50%; top: calc(50% + min(29svh, 21.25vw) + (50svh - min(29svh, 21.25vw)) * .46); transform: translate(-50%, -50%); display: flex; gap: 44px; opacity: 0; visibility: hidden; }
+/* the discs below the middle card come last; light runs round the rims and the chevrons nudge outward together */
+.swipe { position: absolute; z-index: 2; left: 50%; top: calc(50% + min(29svh, 21.25vw) + (50svh - min(29svh, 21.25vw)) * .46); transform: translate(-50%, -50%); display: flex; gap: 20px; opacity: 0; visibility: hidden; }
 .flex.is-in ~ .swipe { opacity: 1; visibility: visible; transition: opacity .9s ease 1.9s, visibility 0s 1.9s; }
 .wall.is-plain .swipe { display: none; }
-.swipe__defs { position: absolute; }
-.swipe__go { padding: 12px 10px; margin: 0; border: 0; background: none; cursor: pointer; border-radius: 14px; touch-action: manipulation; -webkit-tap-highlight-color: transparent; transition: transform .25s var(--spring); }
+.swipe__go { position: relative; width: clamp(56px, 4.4vw, 72px); aspect-ratio: 1; padding: 0; margin: 0; border: 0; background: none; border-radius: 50%; overflow: hidden; cursor: pointer; box-shadow: 0 10px 24px rgba(0, 0, 0, .45); touch-action: manipulation; -webkit-tap-highlight-color: transparent; transition: transform .25s var(--spring); }
 .swipe__go[data-step="-1"] { transform: scaleX(-1); }
-.swipe__go:active { transform: scale(.88); }
-.swipe__go[data-step="-1"]:active { transform: scale(-.88, .88); }
-.swipe__go:focus-visible { outline: 1px solid rgba(255, 255, 255, .5); }
-.swipe__arrow { position: relative; display: block; width: clamp(72px, 5.6vw, 104px); }
-.swipe__arrow svg { display: block; width: 100%; height: auto; overflow: visible; }
-.swipe__arrow i { position: absolute; inset: 0; overflow: hidden;
-  --shape: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 96 44'%3E%3Cpath d='M9 22H86M65 7 86 22 65 37' fill='none' stroke='%23000' stroke-width='11' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
-  -webkit-mask: var(--shape) center / 100% 100% no-repeat; mask: var(--shape) center / 100% 100% no-repeat; }
-.swipe__arrow i::after { content: ""; position: absolute; inset: 0 auto 0 0; width: 46%; background: linear-gradient(90deg, transparent, #fff 60%, transparent); transform: translateX(-110%); }
-.flex.is-in ~ .swipe .swipe__arrow { animation: swipe-glide 2.6s cubic-bezier(.45, 0, .2, 1) 2.2s infinite; }
-.flex.is-in ~ .swipe .swipe__arrow i::after { animation: swipe-glint 2.6s cubic-bezier(.4, 0, .3, 1) 2.2s infinite; }
-@keyframes swipe-glide { 0%, 100% { transform: none; } 38% { transform: translateX(16px); } 78% { transform: none; } }
-@keyframes swipe-glint { 0% { transform: translateX(-110%); } 50%, 100% { transform: translateX(230%); } }
+.swipe__go:active { transform: scale(.9); }
+.swipe__go[data-step="-1"]:active { transform: scale(-.9, .9); }
+.swipe__go:focus-visible { outline: 1px solid rgba(255, 255, 255, .7); outline-offset: 4px; }
+.swipe__rim { position: absolute; inset: 0; border-radius: 50%; background: conic-gradient(#fdfdfe, #8a8d94 9%, #3b3d42 17%, #a5a8ae 26%, #eceef1 32%, #63666c 41%, #fdfdfe 50%, #8a8d94 59%, #3b3d42 67%, #a5a8ae 76%, #eceef1 82%, #63666c 91%, #fdfdfe); }
+.swipe__face { position: absolute; inset: 2.5px; border-radius: 50%; background: radial-gradient(120% 90% at 50% -10%, rgba(255, 255, 255, .2), transparent 55%), linear-gradient(#1d1e22, #0d0e10); box-shadow: inset 0 1px 3px rgba(0, 0, 0, .8); }
+.swipe__go[data-step="1"] .swipe__face { background: linear-gradient(105deg, transparent 30%, rgba(255, 255, 255, .75) 46%, transparent 60%), linear-gradient(#f4f5f7, #b3b6bc 46%, #8b8e95 54%, #d9dbdf); box-shadow: inset 0 1px 1px #fff, inset 0 -1px 2px rgba(0, 0, 0, .35); }
+.swipe__go svg { position: absolute; inset: 29%; width: 42%; height: 42%; overflow: visible; }
+.swipe__go path { fill: none; stroke: #f2f3f5; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+.swipe__go[data-step="1"] path { stroke: #17181b; stroke-width: 2.2; }
+.flex.is-in ~ .swipe .swipe__rim { animation: swipe-turn 3s linear infinite; }
+.flex.is-in ~ .swipe svg { animation: swipe-nudge 3s cubic-bezier(.5, 0, .15, 1) 2.4s infinite; }
+@keyframes swipe-turn { to { transform: rotate(180deg); } }
+@keyframes swipe-nudge { 0%, 60%, 100% { transform: none; } 30% { transform: translateX(5px); } }
 @media (orientation: portrait) { .swipe { top: calc(50% + min(29svh, 43.75vw) + (50svh - min(29svh, 43.75vw)) * .46); } }
 .flex__links { position: absolute; margin: 0; padding: 0; list-style: none; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .wall:has(.flex__links a:focus-visible) .flex { box-shadow: inset 0 0 0 2px rgba(242, 242, 240, .5); }
