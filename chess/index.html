@@ -4732,6 +4732,26 @@ function accToRating(a) {
   }
   return 3000;
 }
+/**
+ * Game rating from accuracy AND the mistakes made: average accuracy hides one big error among many easy moves,
+ * so each blunder, mistake, miss and inaccuracy pulls the estimate down, harder the higher it is (a 600 player
+ * blunders often, a 2000 player rarely), and blunders cap it: no 2000+ game with a blunder in it.
+ */
+function gameRating(marks, c, acc) {
+  const own = marks.filter(x => x.color === c), n = k => own.filter(x => x.cls === k).length;
+  const bl = n('blunder'), mi = n('mistake'), ms = n('miss'), ia = n('inaccuracy'), br = n('brilliant'), gr = n('great');
+  const base = accToRating(acc);
+  if (base == null) return null;
+  const weight = Math.min(1, Math.max(0.2, (base - 300) / 1200));
+  let r = base - weight * (130 * bl + 60 * (mi + ms) + 15 * ia) + Math.min(100, 30 * br + 15 * gr);
+  if (bl) r = Math.min(r, 1900 - 250 * (bl - 1));
+  if (mi + ms >= 3) r = Math.min(r, 2100 - 100 * (mi + ms - 2));
+  r = Math.round(Math.max(100, Math.min(3000, r)) / 50) * 50;
+  const word = (k, x) => x === 1 ? k : k === 'miss' ? 'misses' : k === 'inaccuracy' ? 'inaccuracies' : k + 's';
+  const errs = [[bl, 'blunder'], [mi, 'mistake'], [ms, 'miss'], [ia, 'inaccuracy']].filter(e => e[0]).map(e => `${e[0]} ${word(e[1], e[0])}`);
+  const why = `From ${acc.toFixed(1)}% accuracy (${base})` + (errs.length ? `, lowered for ${errs.join(', ')}` : '') + (br + gr ? `, raised for ${br + gr} brilliant/great move${br + gr > 1 ? 's' : ''}` : '');
+  return { r, base, why };
+}
 function gameRatings(game) { return { w: +game.tags.WhiteElo || null, b: +game.tags.BlackElo || null }; }
 function classifyGame(game, res) {
   const g = new Chess(game.startFen), out = [], R = gameRatings(game);
@@ -4991,8 +5011,8 @@ const Analysis = {
       <div class="acc"><div class="w"><span>Accuracy</span><b>${acc('w')}</b></div><div class="b"><span>Accuracy</span><b>${acc('b')}</b></div></div>
       <div class="grate">${['w', 'b'].map(c => {
         // too few real decisions (outside the book) to say much
-        const own = this.marks.filter(x => x.color === c && !['book', 'forced'].includes(x.cls)).length, r = own >= 5 ? accToRating(+acc(c)) : null;
-        return `<div title="Estimated from this game's accuracy, like chess.com's Game Rating">Est. game rating <b>${r == null ? '–' : r}</b></div>`;
+        const own = this.marks.filter(x => x.color === c && !['book', 'forced'].includes(x.cls)).length, est = own >= 5 ? gameRating(this.marks, c, +acc(c)) : null, r = est && est.r;
+        return `<div title="${est ? esc(est.why) : 'Too few moves outside the opening book'}">Est. game rating <b>${r == null ? '–' : r}</b></div>`;
       }).join('')}</div>
       <div class="caps" id="caps" aria-label="Captured pieces"></div>
       <div class="graph-wrap" id="graphWrap"><svg class="graph" id="graph" viewBox="0 0 400 96" preserveAspectRatio="none" aria-label="Evaluation over the game"></svg><div class="gdots" id="gdots"></div></div>
