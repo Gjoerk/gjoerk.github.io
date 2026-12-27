@@ -1,10 +1,10 @@
 // Lets Claude in Chrome build posters: everything below is on window.posters in the page.
 // Each change is one step that Gabriel can undo with Ctrl Z.
-import * as store from "./store.js?v=1";
-import * as editor from "./editor.js?v=1";
-import * as render from "./render.js?v=1";
-import * as fonts from "./fonts.js?v=1";
-import * as fx from "./fx.js?v=1";
+import * as store from "./store.js?v=2";
+import * as editor from "./editor.js?v=2";
+import * as render from "./render.js?v=2";
+import * as fonts from "./fonts.js?v=2";
+import * as fx from "./fx.js?v=2";
 
 const HELP = `posters: build and change posters from code. Units are mm, x and y are the middle of a layer, 0 0 is the top left. Every call returns plain data; most are async.
 
@@ -31,6 +31,8 @@ LAYER       all: x, y, rot, opacity 0-1, blend, flipX, flipY, locked, name, fx
   shape     { type: "shape", shape, w, h, fill: background as above, stroke, radius }
 EFFECTS     fx of a layer, or finish of the poster; sizes in mm
   recolour  paint: { color, flat }, map: stops or a name, mapAmount, hue, exposure, contrast, saturation, parts: [{ from, to }] (list every colour of the picture, change some)
+            gradient: a background without solid, plus shade: true to keep the light and dark of a picture (layers only)
+            paint tints by one colour, map colours by brightness: a map on one flat colour stays one flat colour
   halftone  tone: "dots" | "lines" | "contours", toneSize, toneAngle, toneInk: "dark" | "light", toneFill, toneAmount
   blur      blur, motion, motionAngle
   film      grain 0-1, grainSize, dust 0-1, scan 0-1, scanSize, waves, split, pixel
@@ -60,6 +62,7 @@ function effects(before, changes = {}) {
   if (typeof next.map === "string") next.map = preset(fx.MAPS, next.map, "colour map");
   for (const [name, value] of Object.entries(next)) if (value === null) delete next[name];
   next.map?.forEach((stop) => color(stop.color));
+  if (next.gradient) next.gradient = checkFill(next.gradient);
   if (next.paint) color(next.paint.color);
   for (const name of ["glowColor", "shadowColor", "toneFill"]) if (next[name]) color(next[name]);
   next.parts?.forEach((part) => { color(part.from); color(part.to); });

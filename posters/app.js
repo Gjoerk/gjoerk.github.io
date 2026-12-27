@@ -1,8 +1,8 @@
-import * as store from "./store.js?v=1";
-import * as render from "./render.js?v=1";
-import * as editor from "./editor.js?v=1";
-import { offer } from "./control.js?v=1";
-import { h, icon, iconButton, say, dialog, lazy } from "./ui.js?v=1";
+import * as store from "./store.js?v=2";
+import * as render from "./render.js?v=2";
+import * as editor from "./editor.js?v=2";
+import { offer } from "./control.js?v=2";
+import { h, icon, iconButton, say, dialog, lazy } from "./ui.js?v=2";
 
 const app = document.getElementById("app");
 const ACCENTS = ["flare", "ember", "solar", "volt", "mint", "aqua", "ultraviolet"];  // same colour of the day as the studio

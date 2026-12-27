@@ -313,6 +313,15 @@ export const reachOf = (fx = {}) => (fx.blur || 0) * 2.8 + (fx.motion || 0) + (f
 export function apply(source, fx = {}, ppm, box = [0, 0, source.width, source.height]) {
   let result = source;
   const { width, height } = source;
+  if (fx.gradient) {  // colours across the layer; shade keeps the light and dark of the picture under them
+    const colors = gradient(fx.gradient, width, height, box), out = canvas(width, height), pen = out.getContext("2d");
+    pen.drawImage(source, 0, 0);
+    if (fx.gradient.shade) pen.globalCompositeOperation = "color"; else pen.globalCompositeOperation = "source-in";
+    pen.drawImage(colors, 0, 0);
+    pen.globalCompositeOperation = "destination-in";
+    pen.drawImage(source, 0, 0);
+    result = out;
+  }
   if (fx.motion > 0) {
     const reach = fx.motion * ppm;
     result = run("motion", result, width, height, { dir: [Math.cos(radians(fx.motionAngle || 0)) * reach, Math.sin(radians(fx.motionAngle || 0)) * reach] }, reach);
