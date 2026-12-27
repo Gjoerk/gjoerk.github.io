@@ -1,7 +1,7 @@
 // Draws a poster. The screen and the print file use the same code at different sizes.
-import * as fx from "./fx.js?v=1";
-import * as store from "./store.js?v=1";
-import * as fonts from "./fonts.js?v=1";
+import * as fx from "./fx.js?v=2";
+import * as store from "./store.js?v=2";
+import * as fonts from "./fonts.js?v=2";
 
 export const FORMATS = { "50 × 70 cm": [500, 700], "30 × 40 cm": [300, 400], "A3": [297, 420], "70 × 50 cm": [700, 500], "40 × 30 cm": [400, 300] };
 const LONGEST = 12000;

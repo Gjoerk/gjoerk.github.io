@@ -1,8 +1,8 @@
-import * as store from "./store.js?v=1";
-import * as render from "./render.js?v=1";
-import * as fx from "./fx.js?v=1";
-import * as fonts from "./fonts.js?v=1";
-import { h, icon, iconButton, say, dialog, lazy } from "./ui.js?v=1";
+import * as store from "./store.js?v=2";
+import * as render from "./render.js?v=2";
+import * as fx from "./fx.js?v=2";
+import * as fonts from "./fonts.js?v=2";
+import { h, icon, iconButton, say, dialog, lazy } from "./ui.js?v=2";
 
 const clone = (value) => JSON.parse(JSON.stringify(value));
 const makeId = () => Array.from(crypto.getRandomValues(new Uint8Array(6)), (byte) => byte.toString(36).padStart(2, "0")).join("");
@@ -496,9 +496,9 @@ const views = {
   backdrop: () => [
     h("ul", { class: "grid three" }, Object.entries(fx.SKIES).map(([name, sky]) => {
       const picture = fx.gradient(sky, 120, 168);
-      return h("li", {}, h("button", { type: "button", class: "thing sky", title: name, "aria-label": name, onclick: () => { design.bg = clone(sky); commit(); redraw(); drawPanel(); } }, picture));
+      return h("li", {}, h("button", { type: "button", class: "thing sky", title: name, "aria-label": name, onclick: () => { design.bg = clone(sky); commit(); redraw(); drawPanel(); drawSettings(); } }, picture));
     })),
-    fillControls(() => design.bg, (fill) => { design.bg = fill; }, () => drawPanel()),
+    backgroundFill(),
   ],
   uploads: () => {
     const field = h("input", { type: "file", accept: "image/*", multiple: true, hidden: true, onchange: (event) => upload([...event.target.files]) });
@@ -507,6 +507,8 @@ const views = {
   },
   layers: () => (design.layers.length ? h("ol", { class: "layers" }, [...design.layers].reverse().map(layerRow)) : h("p", { class: "empty" }, "Nothing on the poster yet.")),
 };
+
+const backgroundFill = () => fillControls(() => design.bg, (fill) => { design.bg = fill; }, () => { if (panel === "backdrop") drawPanel(); drawSettings(); });
 
 const nameOf = (layer) => (layer.type === "text" ? layer.text.replace(/\s+/g, " ").trim().slice(0, 40) : layer.name) || "Layer";
 function layerRow(layer) {
@@ -609,9 +611,9 @@ function stopsControl(list, onChange) {
   return h("div", { class: "fields" }, bar, below);
 }
 
-function fillControls(get, set, again) {
+function fillControls(get, set, again, { plain = true } = {}) {
   const fill = get();
-  const kinds = [["solid", "Colour"], ["linear", "Gradient"], ["radial", "Round"]];
+  const kinds = [["solid", "Colour"], ["linear", plain ? "Gradient" : "Straight"], ["radial", "Round"]].slice(plain ? 0 : 1);
   const change = (kind) => {
     const color = fill.color || fill.stops?.[0].color || "#0c0c0d";
     if (kind === "solid") set({ kind, color });
@@ -636,20 +638,24 @@ function effects(holder, whole) {
   const knob = (label, name, options = {}, start = 0) => slider(label, () => value[name] ?? start, (next) => { value[name] = next; }, { rest: start, ...options });
   const percent = { scale: 100, unit: "%" }, both = { min: -1, max: 1, ...percent }, mm = (max) => ({ max, unit: "mm", digits: 1 });
   const redo = () => { redraw(); commit(); drawSettings(); };
-  const mode = value.paint ? (value.paint.flat ? "flat" : "tint") : value.map ? "map" : "";
+  const mode = value.paint ? (value.paint.flat ? "flat" : "tint") : value.map ? "map" : value.gradient ? "gradient" : "";
   const setMode = (next) => {
     const color = value.paint?.color || "#ff5a1f";
-    delete value.paint; delete value.map;
-    if (next === "map") value.map = clone(fx.MAPS.Chrome);
+    delete value.paint; delete value.map; delete value.gradient;
+    if (next === "map") value.map = clone(fx.MAPS.Ember);
+    else if (next === "gradient") value.gradient = { kind: "linear", angle: 0, curve: 0, x: .5, y: .5, stops: clone(fx.SKIES.Sundown.stops), shade: holder.type === "image" && !holder.path.includes("/silhouettes/") };
     else if (next) value.paint = { color, flat: next === "flat" };
   };
-  const recolor = [segments("Recolour", [["", "Original"], ["tint", "Tint"], ["flat", "Flat"], ["map", "Gradient"]], () => mode, setMode)];
+  const recolor = [segments("Recolour", [["", "Original"], ["tint", "Tint"], ["flat", "Flat"], ...(whole || holder.type === "shape" ? [] : [["gradient", "Gradient"]]), ["map", "Duotone"]], () => mode, setMode)];
   if (value.paint) recolor.push(swatch("Colour", () => value.paint.color, (next) => { value.paint.color = next; }));
-  if (value.map) recolor.push(h("ul", { class: "maps" }, Object.entries(fx.MAPS).map(([name, list]) => h("li", {}, h("button", { type: "button", title: name, "aria-label": name, "aria-pressed": String(JSON.stringify(value.map) === JSON.stringify(list)), onclick: () => { value.map = clone(list); redo(); } }, fx.gradient({ kind: "linear", angle: 0, stops: list }, 24, 24))))), stopsControl(value.map, () => {}));
-  if (mode) recolor.push(knob("Amount", "mapAmount", percent, 1));
+  const samples = (used, put) => h("ul", { class: "maps" }, Object.entries(fx.MAPS).map(([name, list]) => h("li", {}, h("button", { type: "button", title: name, "aria-label": name, "aria-pressed": String(JSON.stringify(used) === JSON.stringify(list)), onclick: () => { put(clone(list)); redo(); } }, fx.gradient({ kind: "linear", angle: 0, stops: list }, 24, 24)))));
+  if (value.map) recolor.push(h("p", { class: "label" }, "The left colour goes into the dark parts, the right one into the light parts."), samples(value.map, (list) => { value.map = list; }), stopsControl(value.map, () => {}));
+  if (value.gradient) recolor.push(samples(value.gradient.stops, (list) => { value.gradient.stops = list; }), fillControls(() => value.gradient, (fill) => { value.gradient = fill; }, drawSettings, { plain: false }),
+    holder.type === "image" ? segments("Light and shade", [[true, "Keep shading"], [false, "Flat"]], () => Boolean(value.gradient.shade), (next) => { value.gradient.shade = next; }) : null);
+  if (mode && mode !== "gradient") recolor.push(knob("Amount", "mapAmount", percent, 1));
   if (!mode && holder.type === "image") recolor.push(partsControl(holder));
   return [
-    section("Colour", on("map", "paint", "parts", "hue", "exposure", "contrast", "saturation"), recolor,
+    section("Colour", on("map", "paint", "gradient", "parts", "hue", "exposure", "contrast", "saturation"), recolor,
       mode ? null : knob("Hue", "hue", { min: -180, max: 180, unit: "°", step: 1 }), knob("Brightness", "exposure", { min: -2, max: 2, scale: 50 }), knob("Contrast", "contrast", both), knob("Saturation", "saturation", both)),
     section("Halftone", on("tone"), segments("Pattern", [["", "Off"], ["dots", "Dots"], ["lines", "Lines"], ["contours", "Relief"]], () => value.tone || "", (next) => { value.tone = next; if (next && whole && !value.toneFill) value.toneFill = "#f4f2ec"; }),
       value.tone ? [knob("Size", "toneSize", { min: .4, max: 15, unit: "mm", digits: 1 }, 2), knob("Angle", "toneAngle", { min: 0, max: 180, unit: "°", step: 1 }, 45), knob("Amount", "toneAmount", percent, 1),
@@ -711,6 +717,7 @@ function drawSettings() {
     parts = [
       h("h2", {}, "Whole poster"),
       h("div", { class: "fields" }, choice("Size", Object.keys(render.FORMATS).map((name) => [name, name]), () => size, (name) => { resize(...render.FORMATS[name]); })),
+      h("p", { class: "label" }, "Background"), backgroundFill(), h("p", { class: "label" }, "Look"),
       h("div", { class: "chips" }, Object.entries(fx.FINISHES).map(([name, finish]) => h("button", { type: "button", "aria-pressed": String(JSON.stringify(finish) === JSON.stringify(design.finish)), onclick: () => { design.finish = clone(finish); redraw(); commit(); drawSettings(); } }, name))),
       effects(design, true),
     ];
