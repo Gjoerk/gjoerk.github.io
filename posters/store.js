@@ -15,18 +15,19 @@ export class StoreError extends Error {
 
 function explain(status, headers) {
   if (status === 401) return "GitHub does not accept this key. It may have expired.";
-  if (status === 429 || (status === 403 && headers.get("x-ratelimit-remaining") === "0")) return "GitHub needs a break. Try again in a few minutes.";
+  if (status === 429 || (status === 403 && (headers.get("x-ratelimit-remaining") === "0" || headers.has("retry-after")))) return "GitHub needs a break. Try again in a few minutes.";
   if (status === 403) return "This key is not allowed to do that. It needs read and write access to Contents.";
   if (status === 404) return "This key has no access to the poster-studio repository.";
   return `GitHub answered with an error (${status}).`;
 }
 
-async function call(path, { raw = false, ...options } = {}) {
+async function call(path, { raw = false, slow = false, ...options } = {}) {
   let response;
   try {
     response = await fetch(API + path, {
       ...options,
       cache: "no-store",
+      signal: AbortSignal.timeout((slow ? 600000 : 30000) + (options.body?.length || 0) / 50),  // a stuck connection must not block everything after it
       headers: {
         Authorization: `Bearer ${key}`,
         Accept: raw ? "application/vnd.github.raw+json" : "application/vnd.github+json",
@@ -84,7 +85,7 @@ export async function read(path) {
   const address = `/posters/file/${sha}`;
   let response = await cache?.match(address);
   if (!response) {
-    const data = await (await call(`/git/blobs/${sha}`, { raw: true })).arrayBuffer();
+    const data = await (await call(`/git/blobs/${sha}`, { raw: true, slow: true })).arrayBuffer();
     response = new Response(data, { headers: { "Content-Type": TYPES[path.split(".").pop()] || "application/octet-stream" } });
     await cache?.put(address, response.clone()).catch(() => {});  // a full cache only costs speed
   }

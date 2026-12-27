@@ -84,7 +84,7 @@ textarea:focus, input:focus, select:focus { outline: 0; box-shadow: inset 0 0 0 
 .poster a { display: block; overflow: hidden; background: var(--surface); border-radius: .25rem; box-shadow: 0 1rem 2.5rem rgba(0, 0, 0, .5), 0 0 0 1px var(--line); transition: transform .35s var(--snap); }
 .poster a:hover { transform: translateY(-.25rem); }
 .poster img { width: 100%; height: 100%; object-fit: cover; animation: fade .3s var(--ease); }
-.poster > div { display: flex; align-items: center; margin-top: .5rem; }
+.poster > div { display: flex; align-items: center; margin: .5rem -.5rem 0 0; }  /* the icons end where the poster ends */
 .poster .name { flex: 1; min-width: 0; font-size: .9375rem; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .poster .icon { width: var(--small); min-height: var(--small); }
 .start { width: 100%; min-height: 50vh; font-size: 1.0625rem; }
@@ -92,7 +92,7 @@ textarea:focus, input:focus, select:focus { outline: 0; box-shadow: inset 0 0 0 
 /* editor */
 .editor { display: grid; grid-template: 3.75rem minmax(0, 1fr) / 5rem 18.5rem minmax(0, 1fr) 19rem; grid-template-areas: "bar bar bar bar" "rail panel stage settings"; height: 100dvh; overflow: hidden; }
 .bar { grid-area: bar; display: flex; align-items: center; gap: .25rem; padding: 0 .75rem 0 1.125rem; border-bottom: 1px solid var(--line); }
-.bar .main { min-height: 2.5rem; margin-left: .5rem; white-space: nowrap; }
+.bar .main, .bar .save { min-height: 2.5rem; margin-left: .5rem; white-space: nowrap; }
 .bar .title { width: auto; min-width: 4rem; max-width: 22rem; field-sizing: content; min-height: 2.25rem; padding: .25rem .625rem; background: none; box-shadow: none; font-weight: 550; text-overflow: ellipsis; }
 .bar .title:hover { background: var(--raised); }
 .bar .title:focus { background: var(--raised); box-shadow: inset 0 0 0 1.5px var(--acc); }
@@ -246,6 +246,7 @@ input[type=color] { min-height: 2.25rem; flex: none; }
   .bar { padding: 0 .5rem; }
   .bar .title { max-width: 32vw; }
   .status { display: none; }
+  .bar .main, .bar .save { padding: 0 .75rem; margin-left: .25rem; }
   .rail { flex-direction: row; justify-content: space-between; padding: .25rem .25rem calc(.25rem + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); }
   .rail button { flex: 1; min-width: 3.5rem; min-height: 3.25rem; }
   .panel, .settings { display: none; position: fixed; z-index: 2; inset: auto 0 calc(3.75rem + env(safe-area-inset-bottom)); height: 46dvh; padding: 1rem; border: 0; border-top: 1px solid var(--line-2); border-radius: var(--r) var(--r) 0 0; background: var(--surface); }

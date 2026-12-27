@@ -1,10 +1,10 @@
 // Lets Claude in Chrome build posters: everything below is on window.posters in the page.
 // Each change is one step that Gabriel can undo with Ctrl Z.
-import * as store from "./store.js?v=2";
-import * as editor from "./editor.js?v=2";
-import * as render from "./render.js?v=2";
-import * as fonts from "./fonts.js?v=2";
-import * as fx from "./fx.js?v=2";
+import * as store from "./store.js?v=3";
+import * as editor from "./editor.js?v=3";
+import * as render from "./render.js?v=3";
+import * as fonts from "./fonts.js?v=3";
+import * as fx from "./fx.js?v=3";
 
 const HELP = `posters: build and change posters from code. Units are mm, x and y are the middle of a layer, 0 0 is the top left. Every call returns plain data; most are async.
 
