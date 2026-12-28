@@ -1,5 +1,5 @@
-// Opens the realtime report and the statistics of every public video in a background tab, and keeps the
-// numbers that reader.js finds there. Everything stays in this browser until the studio page asks for it.
+// Opens the realtime report and the statistics of every public video of one channel in a background tab, and
+// keeps the numbers that reader.js finds there, for each channel apart. Everything stays in this browser until the studio page asks for it.
 const STUDIO = "https://studio.youtube.com";
 const SITE = "https://gabrielschwarz.com/studio/";
 const WAIT = 25000;
@@ -9,12 +9,14 @@ const PAGES = [
 ];
 
 let running = "";       // "all" or "live" while a refresh is going on
+let reading = "";       // the channel that is being read
 let progress = null;    // { done, total }
 let waiting = null;     // { tab, check, resolve } for the page that is loading
 
 const pause = (time) => new Promise((resolve) => setTimeout(resolve, time));
-const load = async () => ({ uploads: [], videos: {}, live: null, channel: "", updated: 0, error: "", ...(await chrome.storage.local.get(["uploads", "videos", "live", "channel", "updated", "error"])) });
-const state = async () => ({ ...(await load()), version: chrome.runtime.getManifest().version, running, progress });
+const load = async () => ({ channels: {}, ...(await chrome.storage.local.get("channels")) });
+const state = async () => ({ ...(await load()), version: chrome.runtime.getManifest().version, running, reading, progress });
+const isChannel = (id) => /^UC[\w-]{22}$/.test(id ?? "");
 
 async function announce() {
   const message = { type: "state", state: await state() };
@@ -25,16 +27,23 @@ async function announce() {
 let writes = Promise.resolve();
 function save(step) {
   writes = writes.then(async () => {
-    const data = await load();
-    step(data);
-    await chrome.storage.local.set(data);
+    const { channels } = await load();
+    step(channels);
+    await chrome.storage.local.set({ channels });
   }).catch((error) => console.error(error));
   return writes;
 }
 
+const own = (channels, id) => (channels[id] ??= { uploads: [], videos: {}, live: null, updated: 0, error: "", blocked: false });
+const inChannel = (id, step) => save((channels) => step(own(channels, id)));
+
 async function found(message, tab) {
   const at = new Date().toISOString();
-  await save((data) => {
+  await save((channels) => {
+    // The address of a video's statistics doesn't name the channel, but its list of uploads does.
+    const id = message.video ? Object.keys(channels).find((key) => channels[key].uploads.some((upload) => upload.id === message.video)) : message.channel;
+    if (!isChannel(id)) return;
+    const data = own(channels, id);
     if (message.uploads) {
       const own = new Map(data.uploads.map((upload) => [upload.id, upload]));
       for (const upload of message.uploads) own.set(upload.id, upload);
@@ -54,7 +63,7 @@ async function found(message, tab) {
 }
 
 // Loads one page and waits until reader.js has reported what we need from it.
-async function visit(tab, url, check) {
+async function visit(tab, url, check, patient = true) {
   const attempt = async () => {
     const result = new Promise((resolve) => { waiting = { tab: tab.id, check, resolve }; });
     await chrome.tabs.update(tab.id, { url });
@@ -65,47 +74,52 @@ async function visit(tab, url, check) {
     return ok;
   };
   if (await attempt()) return true;
+  if (!patient) return false;
   // Chrome may hold back pages nobody sees. A small window without focus helps then.
   if (!tab.shown) await chrome.windows.create({ tabId: tab.id, focused: false, type: "popup", width: 900, height: 600 });
   tab.shown = true;
   return attempt();
 }
 
-async function channelOf(tab) {
+// The channel that YouTube Studio opens by itself.
+async function activeChannel(tab) {
+  await chrome.tabs.update(tab.id, { url: STUDIO });
   for (let tries = 0; tries < WAIT / 500; tries++) {
     const { url = "" } = await chrome.tabs.get(tab.id);
     const channel = url.match(/^https:\/\/studio\.youtube\.com\/channel\/([\w-]+)/)?.[1];
     if (channel) return channel;
     await pause(500);
   }
-  throw new Error("YouTube Studio did not open. Sign in at studio.youtube.com in this browser, then refresh.");
+  return "";
 }
 
 const readLive = (tab, channel) => visit(tab,
   `${STUDIO}/channel/${channel}/explore?entity_type=CHANNEL&entity_id=${channel}&time_period=4_weeks&explore_type=LATEST_ACTIVITY`,
-  (message) => Boolean(message.live));
+  (message) => Boolean(message.live) && message.channel === channel);
 
-async function refresh(kind) {
+async function refresh(kind, channel) {
   await closeLeftover();
-  const known = (await load()).channel;
-  const tab = await chrome.tabs.create({ url: kind === "live" && known ? "about:blank" : STUDIO, active: false });
+  const tab = await chrome.tabs.create({ url: "about:blank", active: false });
   await chrome.storage.session.set({ tab: tab.id });
   const missed = [];
   try {
-    if (kind === "live" && known) {
-      if (!await readLive(tab, known)) throw new Error("YouTube Studio did not show the last 60 minutes. Check that you are signed in at studio.youtube.com.");
-      await save((data) => { data.error = ""; });
+    if (kind === "live") {
+      if (!await readLive(tab, channel)) throw new Error("YouTube Studio did not show the last 60 minutes. Check that you are signed in at studio.youtube.com.");
+      await inChannel(channel, (data) => { data.error = ""; });
       return;
     }
-    const channel = await channelOf(tab);
-    await save((data) => { data.channel = channel; });
-    if (!await readLive(tab, channel)) missed.push("the last 60 minutes");
+    const active = await activeChannel(tab);
+    if (!active) throw blocked("YouTube Studio did not open. Sign in at studio.youtube.com in this browser, then refresh.");
     let uploads = [];
+    // Another channel of the same sign-in may open by its address. If not, he has to switch to it first.
     const listed = await visit(tab, `${STUDIO}/channel/${channel}/videos/short`, (message) => {
-      if (message.uploads) uploads = message.uploads;
-      return Boolean(message.uploads);
-    });
+      if (!message.uploads || message.channel !== channel) return false;
+      uploads = message.uploads;
+      return true;
+    }, active === channel);
+    if (!listed && active !== channel) throw blocked("YouTube Studio is on another channel in this browser. Switch to this channel at studio.youtube.com, then refresh.");
     if (!listed) throw new Error("YouTube Studio did not show the list of Shorts. Try again in a few minutes.");
+    if (!await readLive(tab, channel)) missed.push("the last 60 minutes");
     const videos = uploads.filter((upload) => upload.public);
     progress = { done: 0, total: videos.length };
     for (const video of videos) {
@@ -116,9 +130,10 @@ async function refresh(kind) {
       }
       progress.done++;
     }
-    await save((data) => {
+    await inChannel(channel, (data) => {
       data.uploads = uploads;
       data.updated = Date.now();
+      data.blocked = false;
       data.error = missed.length ? `Some numbers are missing for: ${[...new Set(missed)].join(", ")}` : "";
     });
   } finally {
@@ -127,28 +142,38 @@ async function refresh(kind) {
   }
 }
 
+// Nothing can be read until he does something, so the page stops asking for the last 60 minutes.
+const blocked = (message) => Object.assign(new Error(message), { blocked: true });
+
 // If Chrome was closed in the middle of a refresh, its tab may still be there.
 async function closeLeftover() {
   const { tab } = await chrome.storage.session.get("tab");
   if (tab) await chrome.tabs.remove(tab).catch(() => {});
 }
 
-function start(kind) {
+function start(kind, channel) {
   if (running) return;
   running = kind;
-  refresh(kind)
-    .catch((error) => save((data) => { data.error = /No tab with id/.test(error.message) ? "The YouTube tab was closed before all numbers were read." : error.message; }))
-    .finally(() => { running = ""; progress = null; waiting = null; return announce(); });
+  reading = channel;
+  refresh(kind, channel)
+    .catch((error) => inChannel(channel, (data) => {
+      data.error = /No tab with id/.test(error.message) ? "The YouTube tab was closed before all numbers were read." : error.message;
+      data.blocked = Boolean(error.blocked);
+    }))
+    .finally(() => { running = reading = ""; progress = null; waiting = null; return announce(); });
 }
 
 chrome.runtime.onMessage.addListener((message, sender, answer) => {
   if (message.type === "found" && sender.origin === STUDIO) found(message, sender.tab?.id);
   if (["get", "refresh", "live"].includes(message.type) && sender.url?.startsWith(SITE)) {
-    if (message.type !== "get") start(message.type === "live" ? "live" : "all");
+    if (message.type !== "get" && isChannel(message.channel)) start(message.type === "live" ? "live" : "all", message.channel);
     state().then(answer);
     return true;
   }
 });
+
+// Up to version 1.1 the numbers of all channels were kept in one pile.
+chrome.runtime.onInstalled.addListener(() => chrome.storage.local.remove(["uploads", "videos", "live", "channel", "updated", "error"]));
 
 chrome.action.onClicked.addListener(async () => {
   const [tab] = await chrome.tabs.query({ url: `${SITE}*` });

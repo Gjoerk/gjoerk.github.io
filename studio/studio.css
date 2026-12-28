@@ -184,6 +184,7 @@ label { color: var(--ink-3); font-size: .8125rem; font-weight: 450; }
 .pickstate { display: flex; align-items: center; gap: .625rem; white-space: nowrap; }
 .pickstate .picker { flex: 1; }
 .pickstate select { min-width: 11rem; }
+.channels { width: fit-content; max-width: 100%; margin-bottom: .625rem; overflow-x: auto; scrollbar-width: none; }
 .info { margin-bottom: .75rem; font-variant-numeric: tabular-nums; }
 
 /* new video */
@@ -299,6 +300,7 @@ kbd { padding: .125rem .375rem; border-radius: .375rem; box-shadow: inset 0 0 0 
 .numbers .head .label { margin-left: 0; margin-right: auto; }
 .install { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem; padding: 1.125rem; }
 .head + .error { margin-bottom: .75rem; }
+.head + .label { margin-bottom: .75rem; }
 .busy svg { animation: turn 1.1s linear infinite; }
 @keyframes turn { to { transform: rotate(360deg); } }
 dl, dd { margin: 0; }

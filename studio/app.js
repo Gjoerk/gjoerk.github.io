@@ -1,5 +1,5 @@
 import * as store from "./store.js?v=5";
-import * as numbers from "./numbers.js?v=5";
+import * as numbers from "./numbers.js?v=6";
 
 const app = document.getElementById("app");
 const toast = document.getElementById("toast");
@@ -36,17 +36,21 @@ const ICONS = {
   logout: "M8 3.5H4.5v13H8M12.5 6.5 16 10l-3.5 3.5M16 10H8",
 };
 
+let channels = [];            // the YouTube channels on this site, the first one opens by itself
+let channel = null;           // the one on screen
+let loaded = null;            // the one that the data below belongs to
 let videos = null;            // list written by Claude
 const reviews = new Map();    // video id -> Doc with Gabriel's answers
 let ideas = null;             // Doc with the ideas sent from this page
 let youtube = null;           // Doc with the numbers from YouTube Studio and which upload is which video
 let posts = null;             // Doc with titles, descriptions and comments for posting, loaded when first needed
-let extension = null;         // what the Chrome extension last said, null without it
+let reported = null;          // what the Chrome extension last said, null without it
+let extension = null;         // the part of it about this channel
 let redrawNumbers = null;     // draws the numbers on screen again
 let askedAt = 0;              // when this page last asked for all numbers
 let askedLiveAt = 0;          // and when only for the last 60 minutes
 let loadedAt = 0;
-const DRAFT = "studio.idea";  // an idea that is not sent yet survives closing the page
+const DRAFT = "studio.idea";  // an idea that is not sent yet survives closing the page, one per channel
 let drawn = -1;               // the page change that is on screen, so a redraw does not animate
 let view = 0;                 // counts page changes, so late answers never draw over a newer page
 
@@ -79,7 +83,10 @@ const plural = (count, word) => `${count} ${word}${count === 1 ? "" : "s"}`;
 const words = (text) => text.split(/\s+/).filter(Boolean).length;
 const clock = (seconds) => `${Math.floor(seconds / 60)}:${String(Math.round(seconds) % 60).padStart(2, "0")}`;
 const day = (iso) => new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
-const videoPath = (id, file) => `videos/${id}/${file}`;
+// Every channel has the same files in its own folder. The address of a page names the channel, except for the first one.
+const inFolder = (path) => channel.folder + path;
+const videoPath = (id, file) => inFolder(`videos/${id}/${file}`);
+const link = (page = "") => `#/${channel === channels[0] ? "" : `@${channel.id}/`}${page}`;
 
 // Browsers without field-sizing need the height of a text field set by hand: when its text changes,
 // when its width changes, and once the font has loaded, because that moves the line breaks.
@@ -249,7 +256,8 @@ async function logout(event) {
     return;
   }
   await store.logout();
-  localStorage.removeItem(DRAFT);
+  Object.keys(localStorage).filter((name) => name.startsWith(DRAFT)).forEach((name) => localStorage.removeItem(name));
+  loaded = null;
   videos = null;
   ideas = null;
   youtube = null;
@@ -277,7 +285,7 @@ function waitingTile(video, hero) {
   return h("div", { class: `tile card${hero ? " hero" : ""}${instagramOf(video) === "bad" ? " failed" : ""}`, "data-video": video.id },
     h("div", {},
       h("p", { class: "label" }, hero ? details(video) : text),
-      h("a", { class: "name", href: `#/${video.id}/${part}` }, video.title),
+      h("a", { class: "name", href: link(`${video.id}/${part}`) }, video.title),
       h("p", { class: "foot" }, hero ? [text, icon("next")] : details(video)),
       h("div", { class: "plain" }, instagramPicker(video, redrawOverview("tile", video, 0)))),
     thumb(video));
@@ -292,12 +300,17 @@ function videoRow(video) {
   const tab = { idea: video.idea && "idea", frames: "frames", check: "video", ready: "post", posted: "video" }[stage] ?? "script";
   return h("li", { class: `row${instagramOf(video) === "bad" ? " failed" : ""}`, "data-video": video.id },
     thumb(video),
-    h("div", {}, h("a", { class: "name", href: `#/${video.id}/${tab}` }, video.title), h("p", { class: "label" }, details(video))),
+    h("div", {}, h("a", { class: "name", href: link(`${video.id}/${tab}`) }, video.title), h("p", { class: "label" }, details(video))),
     h("div", { class: "state" },
       h("div", { class: "track", "aria-hidden": "true" }, STAGES.map((_, index) => h("i", { class: index <= now ? "done" : "" }))),
       h("div", { class: "pickers plain" }, statePicker(video, redrawOverview("row", video, 0)), instagramPicker(video, redrawOverview("row", video, 1))),
       text !== STAGES[now][1] && h("p", { class: "label" }, text)));
 }
+
+const backLink = () => h("a", { class: "back", href: link() }, icon("back"), channels.length > 1 ? `All videos of ${channel.name}` : "All videos");
+
+const channelTabs = () => channels.length > 1 && h("nav", { class: "segments channels", "aria-label": "Channels" }, channels.map((entry, index) =>
+  h("a", { href: index ? `#/@${entry.id}` : "#/", "aria-current": entry === channel ? "page" : null }, entry.name)));
 
 function greeting() {
   const hour = new Date().getHours();
@@ -321,8 +334,9 @@ function showOverview() {
   showPage(
     h("header", { class: "top" },
       h("div", {}, h("h1", {}, greeting()), h("p", { class: "label" }, waiting.length ? `${plural(waiting.length, "video")} waiting for you` : "Nothing is waiting for you")),
-      h("a", { class: "button outline add", href: "#/new", "aria-label": "New video" }, icon("plus"), h("span", {}, "New video")),
+      h("a", { class: "button outline add", href: link("new"), "aria-label": "New video" }, icon("plus"), h("span", {}, "New video")),
       iconButton("logout", "Log out", { onclick: logout })),
+    channelTabs(),
     tiles,
     worksLink(),
     numbersSection(),
@@ -333,38 +347,40 @@ function showOverview() {
 
 /* ---------- new video ---------- */
 
-const ideaPath = "ideas.json";
+const draftKey = () => (channel === channels[0] ? DRAFT : `${DRAFT}.${channel.id}`);
 const ideaTitle = ({ title, text }) => title || (text.length > 60 ? `${text.slice(0, 60).replace(/\s+\S*$/, "")}\u2026` : text);
 const ideaVideo = (idea) => ({ id: idea.id, label: `Idea of ${day(idea.at)}`, title: ideaTitle(idea), stage: "idea", stageAt: idea.at, idea });
 
 function showNew() {
-  const draft = JSON.parse(localStorage.getItem(DRAFT) ?? "{}");
+  const draft = JSON.parse(localStorage.getItem(draftKey()) ?? "{}");
   const text = h("textarea", { id: "idea", rows: "8", required: true, value: draft.text ?? "", placeholder: "What happens, who is it about, what is the twist? One sentence is enough." });
   const title = h("input", { id: "title", maxlength: "80", autocomplete: "off", value: draft.title ?? "" });
   const send = h("button", { class: "main", type: "submit" }, "Send idea");
   const update = () => {
     send.disabled = !text.value.trim();
-    localStorage.setItem(DRAFT, JSON.stringify({ text: text.value, title: title.value }));
+    localStorage.setItem(draftKey(), JSON.stringify({ text: text.value, title: title.value }));
     grow(text);
   };
   text.addEventListener("input", update);
   title.addEventListener("input", update);
   showPage(
-    h("a", { class: "back", href: "#/" }, icon("back"), "All videos"),
+    backLink(),
     h("header", { class: "top" }, h("div", {}, h("h1", {}, "New video"), h("p", { class: "label" }, "Claude starts on it within a few minutes. The script draft then appears here."))),
     h("form", {
       class: "new card",
       onsubmit: async (event) => {
         event.preventDefault();
         send.disabled = true;
+        const draftName = draftKey();
         const at = new Date().toISOString();
         const idea = { id: `idea-${Date.now().toString(36)}`, at, text: text.value.trim(), ...(title.value.trim() && { title: title.value.trim() }) };
         ideas.change("new idea", (value) => { value.ideas = [...(value.ideas ?? []), idea]; });
         videos.unshift(ideaVideo(idea));
         reviews.set(idea.id, new store.Doc(videoPath(idea.id, "review.json"), {}, showStatus));
-        localStorage.removeItem(DRAFT);
+        localStorage.removeItem(draftName);
+        const page = link(`${idea.id}/idea`);
         await ideas.flush().catch(() => {});
-        location.hash = `#/${idea.id}/idea`;
+        location.hash = page;
       },
     },
     h("label", { for: "idea" }, "Your idea"), text,
@@ -396,7 +412,7 @@ async function ideaPage(video) {
     }
     ideas.change("idea deleted", (value) => { value.ideas = (value.ideas ?? []).filter(({ id }) => id !== idea.id); });
     videos = videos.filter((entry) => entry !== video);
-    location.hash = "#/";
+    location.hash = link();
   } }, "Delete idea");
   return [h("div", { class: "new card" },
     h("label", { for: "idea" }, video.script ? "Your idea" : "Your idea, Claude writes the first draft"), text,
@@ -411,11 +427,11 @@ async function showVideo(video, tab, mine) {
   const tabs = tabsOf(video);
 
   showPage(
-    h("a", { class: "back", href: "#/" }, icon("back"), "All videos"),
+    backLink(),
     h("header", { class: "top" }, h("div", {}, h("h1", {}, video.title), h("p", { class: "label" }, details(video)))),
     h("div", { class: "tools" },
       h("nav", { class: "segments", "aria-label": "Parts of this video" }, tabs.map(([id, name]) =>
-        h("a", { href: `#/${video.id}/${id}`, "aria-current": id === tab ? "page" : null }, name))),
+        h("a", { href: link(`${video.id}/${id}`), "aria-current": id === tab ? "page" : null }, name))),
       h("div", { class: "pickstate" }, h("span", { class: "label", "aria-hidden": "true" }, "State"), statePicker(video), instagramPicker(video))),
     body);
   const page = { idea: ideaPage, script: scriptPage, frames: framesPage, video: videoPage, post: postPage, numbers: numbersPage }[tab];
@@ -714,7 +730,9 @@ function saveButton(sha, name) {
 }
 
 async function postPage(video) {
-  const [doc, files] = await Promise.all([posts ?? store.Doc.load("posts.json", { videos: {} }, showStatus), store.listFolder("posts")]);
+  const own = channel;
+  const [doc, files] = await Promise.all([posts ?? store.Doc.load(inFolder("posts.json"), { videos: {} }, showStatus), store.listFolder(inFolder("posts"))]);
+  if (channel !== own) return [];  // he has moved on to another channel
   posts ??= doc;
   const kit = posts.value.videos[video.id];
   if (!kit) return [h("p", { class: "empty" }, "Claude writes the title and description once the video is finished.")];
@@ -754,7 +772,7 @@ const testedText = () => `${testedCount("good")} worked on Insta, ${testedCount(
 
 function worksLink() {
   if (!testedCount("good") && !testedCount("bad")) return null;
-  return h("a", { class: "card install link", href: "#/works" }, h("span", {}, h("b", {}, "What works"), h("span", { class: "label" }, testedText())), icon("next"));
+  return h("a", { class: "card install link", href: link("works") }, h("span", {}, h("b", {}, "What works"), h("span", { class: "label" }, testedText())), icon("next"));
 }
 
 // Where most viewers leave within 5 seconds. The first 10 seconds are left out, because every video loses most people there.
@@ -777,7 +795,7 @@ function worksCard(video, opening, sha) {
     h("div", { class: "thumb" }, privateImage(sha ?? video.thumbSha, "")),
     h("div", {},
       h("p", { class: "label" }, details(video)),
-      h("a", { class: "name", href: `#/${video.id}/${data ? "numbers" : "video"}` }, opening ? `\u201c${opening}\u201d` : video.title),
+      h("a", { class: "name", href: link(`${video.id}/${data ? "numbers" : "video"}`) }, opening ? `\u201c${opening}\u201d` : video.title),
       data
         ? h("dl", {},
           cell("Stayed", percent(stayedOf(data), 0)), cell("Watched", percent(watchedOf(data), 0)),
@@ -812,11 +830,11 @@ function curvesCard() {
 async function showWorks(mine) {
   const body = h("div", { class: "works" }, h("p", { class: "empty" }, "Loading\u2026"));
   showPage(
-    h("a", { class: "back", href: "#/" }, icon("back"), "All videos"),
+    backLink(),
     h("header", { class: "top" }, h("div", {}, h("h1", {}, "What works"), h("p", { class: "label" }, testedText()))),
     body);
   try {
-    const [works, frames] = await Promise.all([store.readJson("works.json", {}), store.listFolder("hooks")]);
+    const [works, frames] = await Promise.all([store.readJson(inFolder("works.json"), {}), store.listFolder(inFolder("hooks"))]);
     if (mine !== view) return;
     const list = videos.filter(finished);
     const tested = Object.keys(works.rated ?? {}).length;
@@ -932,7 +950,7 @@ function liveCard(id) {
 
 // Saves what the extension found, once it is done and only if something is new.
 function keepNumbers() {
-  if (!youtube || !extension || extension.running) return;
+  if (!youtube || channel !== loaded || !extension || extension.running) return;
   const { live } = extension;
   // Studio's realtime report renews itself all the time, so not every step is saved
   if (live && Date.parse(live.at) - Date.parse(youtube.value.live?.at ?? 0) > 5 * 60000) youtube.change("YouTube numbers", (value) => { value.live = live; });
@@ -945,26 +963,38 @@ function keepNumbers() {
   });
 }
 
+// The extension keeps the numbers of every channel apart since version 1.2. Before that it mixes them,
+// so its numbers count only while there is one channel.
+function ofChannel(state) {
+  if (!state) return null;
+  const nothing = { uploads: [], videos: {}, live: null, updated: 0, error: "", blocked: false };
+  if (state.channels) return { version: state.version, running: state.running, progress: state.progress, elsewhere: state.running && state.reading !== channel.youtube, ...nothing, ...state.channels[channel.youtube] };
+  if (channels.length > 1 || (state.channel && state.channel !== channel.youtube)) return { ...nothing, outdated: true };
+  return state;
+}
+
 function received(state) {
-  extension = state;
+  reported = state;
+  extension = ofChannel(state);
   keepNumbers();
   redrawNumbers?.();
   askForNumbers();
 }
 
 function askForNumbers() {
-  if (!youtube || !extension || extension.running || document.hidden) return;
+  if (!youtube || channel !== loaded || !extension || !channel.youtube || extension.outdated || extension.running || document.hidden) return;
   const now = Date.now();
   if (now - Math.max(extension.updated, askedAt) >= FRESH) {
     askedAt = askedLiveAt = now;
-    numbers.refresh();
-  } else if (extension.version && now - Math.max(Date.parse(extension.live?.at ?? 0), askedLiveAt) >= FRESH_LIVE) {
+    numbers.refresh(channel.youtube);
+  } else if (extension.version && !extension.blocked && now - Math.max(Date.parse(extension.live?.at ?? 0), askedLiveAt) >= FRESH_LIVE) {
     askedLiveAt = now;
-    numbers.refreshLive();
+    numbers.refreshLive(channel.youtube);
   }
 }
 
 function freshness() {
+  if (extension?.elsewhere) return "Reading another channel";
   if (extension?.running === "live") return "Reading the last 60 minutes";
   if (extension?.running) return extension.progress ? `Reading video ${Math.min(extension.progress.done + 1, extension.progress.total)} of ${extension.progress.total}` : "Opening YouTube Studio";
   const newest = [...Object.values(youtube.value.videos ?? {}), liveNow()].filter(Boolean).map(({ at }) => at).sort().pop();
@@ -973,10 +1003,10 @@ function freshness() {
   return `Updated ${date.toDateString() === new Date().toDateString() ? "" : `${day(newest)}, `}${hourOf(date)}`;
 }
 
-const refreshButton = () => extension && iconButton("refresh", "Read the numbers again", {
+const refreshButton = () => extension && !extension.outdated && channel.youtube && iconButton("refresh", "Read the numbers again", {
   class: `icon${extension.running ? " busy" : ""}`,
   disabled: Boolean(extension.running),
-  onclick: () => { askedAt = askedLiveAt = Date.now(); numbers.refresh(); },
+  onclick: () => { askedAt = askedLiveAt = Date.now(); numbers.refresh(channel.youtube); },
 });
 
 // Keeps a part of the page up to date while the extension is reading.
@@ -993,7 +1023,8 @@ function live(build) {
 
 const problem = () => [
   extension?.error && !extension.running && h("p", { class: "label error" }, extension.error),
-  extension && !extension.version && h("div", { class: "card install" }, h("p", {}, "The last 60 minutes need the new version of the extension."), h("a", { class: "button outline", href: EXTENSION, target: "_blank", rel: "noopener" }, "How to update it")),
+  !channel.youtube && h("p", { class: "label" }, "Claude still needs the YouTube address of this channel to show its numbers."),
+  extension && (extension.outdated || !extension.version) && h("div", { class: "card install" }, h("p", {}, extension.outdated ? "Several channels need version 1.2 of the extension. No new numbers are saved until then." : "The last 60 minutes need the new version of the extension."), h("a", { class: "button outline", href: EXTENSION, target: "_blank", rel: "noopener" }, "How to update it")),
 ];
 
 function numberRow(id, data) {
@@ -1011,7 +1042,7 @@ function numberRow(id, data) {
   };
   return h("li", { class: "row result" },
     video ? thumb(video) : h("div", { class: "thumb" }),
-    h("div", {}, video ? h("a", { class: "name", href: `#/${video.id}/numbers` }, video.title) : h("p", { class: "name" }, data.title),
+    h("div", {}, video ? h("a", { class: "name", href: link(`${video.id}/numbers`) }, video.title) : h("p", { class: "name" }, data.title),
       video ? h("p", { class: "label" }, `Posted ${moment(data.published)}${before ? `, change ${since(before, data.at)}` : ""}`) : choose()),
     h("dl", {},
       cell("60 min", hour ? count(hour.views) : "\u2013", hour && change(hour.views, hour.before)),
@@ -1088,10 +1119,39 @@ async function numbersPage(video) {
 
 /* ---------- start and navigation ---------- */
 
-function route() {
+// "#/<video>/<tab>" for the first channel, "#/@<channel>/<video>/<tab>" for the others
+function address() {
+  const parts = location.hash.replace(/^#\/?/, "").split("/");
+  const name = parts[0].startsWith("@") ? parts.shift().slice(1) : "";
+  return { wanted: channels.find(({ id }) => id === name) ?? channels[0], id: parts[0], tab: parts[1] };
+}
+
+// Loads another channel. Answers that could not be saved keep their own channel on screen.
+async function enter(wanted, mine) {
+  await flushAll();
+  if (mine !== view) return false;
+  if (unsaved().length) {
+    if (loaded) channel = loaded;
+    history.replaceState(null, "", link());
+    return true;
+  }
+  channel = wanted;
+  showPage(h("p", { class: "empty" }, "Loading\u2026"));
+  try {
+    await load();
+  } catch (error) {
+    if (mine === view) showPage(h("p", { class: "empty error" }, error.message), h("button", { type: "button", class: "outline", onclick: route }, "Try again"));
+    return false;
+  }
+  return mine === view;
+}
+
+async function route() {
   const mine = ++view;
   redrawNumbers = null;
-  const [id, tab] = location.hash.replace(/^#\/?/, "").split("/");
+  const { wanted } = address();
+  if (wanted !== loaded && !await enter(wanted, mine)) return;
+  const { id, tab } = address();
   const video = videos.find((entry) => entry.id === id);
   flushAll();
   const tabs = video ? tabsOf(video).map(([name]) => name) : [];
@@ -1103,12 +1163,18 @@ function route() {
 }
 
 async function load() {
+  const own = channel;
   const [list, thumbs, sent, measured] = await Promise.all([
-    store.readJson("videos.json"), store.listFolder("thumbs"), store.Doc.load(ideaPath, { ideas: [] }, showStatus), store.Doc.load("youtube.json", {}, showStatus)]);
+    store.readJson(inFolder("videos.json"), { videos: [] }), store.listFolder(inFolder("thumbs")), store.Doc.load(inFolder("ideas.json"), { ideas: [] }, showStatus), store.Doc.load(inFolder("youtube.json"), {}, showStatus)]);
   const mine = new Map(sent.value.ideas.map((idea) => [idea.id, idea]));
   const known = new Set(list.videos.map(({ id }) => id));
   const all = [...sent.value.ideas.filter(({ id }) => !known.has(id)).map(ideaVideo).reverse(), ...list.videos];
   const answers = await Promise.all(all.map((video) => store.Doc.load(videoPath(video.id, "review.json"), {}, showStatus)));
+  if (channel !== own) return;  // he has moved on to another channel
+  if (loaded !== own) {
+    reviews.clear();
+    askedAt = askedLiveAt = 0;
+  }
   all.forEach((video, index) => {
     video.thumbSha = thumbs.get(`${video.id}.webp`);
     video.idea = mine.get(video.id);
@@ -1118,20 +1184,28 @@ async function load() {
   youtube = measured;
   posts = null;
   videos = all;
+  loaded = own;
+  extension = ofChannel(reported);
   keepNumbers();
   loadedAt = Date.now();
 }
 
 async function start() {
   showPage(h("p", { class: "empty" }, "Loading…"));
+  ({ channels } = await store.readJson("channels.json"));
+  channel = address().wanted;
   await load();
-  route();
+  await route();
   numbers.connect(received);
 }
 
 // Coming back to the overview shows what Claude added in the meantime.
 document.addEventListener("visibilitychange", async () => {
-  const onOverview = () => videos && !videos.some(({ id }) => location.hash.startsWith(`#/${id}/`)) && !["#/new", "#/works"].includes(location.hash);
+  const onOverview = () => {
+    if (!videos || channel !== loaded) return false;
+    const { wanted, id } = address();
+    return wanted === loaded && !["new", "works"].includes(id) && !videos.some((video) => video.id === id);
+  };
   if (document.hidden || !onOverview() || unsaved().length || Date.now() - loadedAt < 60000) return;
   loadedAt = Date.now();
   await load().catch(() => {});

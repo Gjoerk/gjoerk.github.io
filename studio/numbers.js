@@ -1,10 +1,11 @@
 // The way to the Chrome extension (folder studio-extension), and the charts for its numbers.
 
-const post = (type) => window.postMessage({ to: "studio-numbers", type }, location.origin);
+const post = (type, channel) => window.postMessage({ to: "studio-numbers", type, channel }, location.origin);
 let listener = null;
 
-export const refresh = () => post("refresh");
-export const refreshLive = () => post("live");
+// `channel` is the YouTube id of the channel to read
+export const refresh = (channel) => post("refresh", channel);
+export const refreshLive = (channel) => post("live", channel);
 
 // Calls back with the extension's state now and whenever it changes.
 export function connect(onState) {
