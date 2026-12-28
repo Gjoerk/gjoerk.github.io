@@ -113,6 +113,7 @@
   }
 
   const post = (message) => window.postMessage({ from: "studio-numbers", ...message }, location.origin);
+  const channelOf = (path) => path.match(/^\/channel\/([\w-]+)/)?.[1];
   const videoOf = (path) => path.match(/^\/video\/([\w-]+)\/analytics/)?.[1];
 
   // `before` is the page that asked. If he has moved on since, the numbers could belong to another video.
@@ -120,9 +121,9 @@
     try {
       if (/\/list_creator_videos/.test(address)) {
         const list = uploads(JSON.parse(text));
-        if (list.length) post({ uploads: list });
+        if (list.length && channelOf(before)) post({ channel: channelOf(before), uploads: list });
       } else if (/\/yta_web\/join/.test(address)) {
-        if (/explore_type=LATEST_ACTIVITY/.test(location.search) && /entity_type=CHANNEL/.test(location.search) && text.includes("MINUTELY_PER_VIDEO")) post({ live: realtime(JSON.parse(text)) });
+        if (/explore_type=LATEST_ACTIVITY/.test(location.search) && /entity_type=CHANNEL/.test(location.search) && text.includes("MINUTELY_PER_VIDEO")) post({ channel: channelOf(before), live: realtime(JSON.parse(text)) });
       } else if (/\/browse/.test(address)) {
         const video = videoOf(before);
         if (!video || video !== videoOf(location.pathname)) return;
