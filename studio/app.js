@@ -146,6 +146,7 @@ async function fill(img, sha) {
 function privateImage(sha, alt) {
   if (!sha) return null;
   const img = h("img", { alt, "data-sha": sha });
+  img.addEventListener("load", () => img.parentNode?.classList.toggle("wide", img.naturalWidth > img.naturalHeight));  // long videos are 16:9
   observer.observe(img);
   return img;
 }
