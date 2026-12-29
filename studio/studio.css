@@ -210,6 +210,8 @@ label { color: var(--ink-3); font-size: .8125rem; font-weight: 450; }
 
 /* first frames */
 .frames { display: grid; grid-template-columns: 1fr 1fr; gap: .625rem; }
+.frames.wide { grid-template-columns: 1fr; }  /* long videos are 16:9 */
+.frames.wide .pic { aspect-ratio: 16 / 9; }
 .frame { display: flex; flex-direction: column; padding: .5rem; }
 .pic { width: 100%; min-height: 0; padding: 0; border-radius: var(--r-in); background: var(--press); }
 .pic img { width: 100%; height: 100%; object-fit: cover; animation: fade .3s var(--ease); }
@@ -379,6 +381,7 @@ dd { font-weight: 500; font-variant-numeric: tabular-nums; }
   .result dl { grid-column: 3; }
   .stats { grid-template-columns: repeat(4, 1fr); }
   .frames { grid-template-columns: repeat(4, 1fr); }
+  .frames.wide { grid-template-columns: repeat(3, 1fr); }
   .final { grid-template-columns: 20rem minmax(0, 1fr); }
   .lines .text { font-size: 1.0625rem; }
   .notes ul { grid-template-columns: 1fr 1fr; }
