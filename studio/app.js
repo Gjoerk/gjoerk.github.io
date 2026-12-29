@@ -569,7 +569,7 @@ async function scriptPage(video, doc) {
 
 async function framesPage(video, doc) {
   if (!video.frames) return [h("p", { class: "empty" }, "No first frames here yet.")];
-  const [{ shots }, files] = await Promise.all([
+  const [{ shots, wide }, files] = await Promise.all([
     store.readJson(videoPath(video.id, "frames.json")),
     store.listFolder(videoPath(video.id, "frames")),
   ]);
@@ -661,7 +661,7 @@ async function framesPage(video, doc) {
     summary: () => `${count("ok")} of ${shots.length} OK${count("change") ? `, ${count("change")} to change` : ""}`,
     onAnswer: () => tiles.forEach((tile) => tile.update()),
   });
-  return [h("ul", { class: "frames" }, tiles), dialog, decision.bar];
+  return [h("ul", { class: wide ? "frames wide" : "frames" }, tiles), dialog, decision.bar];
 }
 
 /* ---------- finished video ---------- */
