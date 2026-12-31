@@ -667,6 +667,9 @@ async function framesPage(video, doc) {
 
 /* ---------- finished video ---------- */
 
+const watchLink = (video) => video.video?.url && h("a", { class: "button outline", href: video.video.url, target: "_blank", rel: "noopener" }, "Watch the video");
+const fileField = (file) => file && h("div", { class: "field" }, h("p", { class: "label" }, "Video file on your PC"), copyButton("Copy the file path", () => file), h("p", { class: "path" }, file));
+
 async function videoPage(video, doc) {
   if (!video.video) return [h("p", { class: "empty" }, "The video is not finished yet.")];
   const given = () => answer(video, "video");
@@ -690,7 +693,7 @@ async function videoPage(video, doc) {
     h("div", { class: "card" },
       h("p", { class: "label" }, "Finished video"),
       h("p", { class: "figure" }, clock(video.seconds)),
-      h("a", { class: "button outline", href: video.video.url, target: "_blank", rel: "noopener" }, "Watch the video"),
+      watchLink(video) || fileField(video.video.file),  // some videos stay on his PC
       h("label", { for: "video-note" }, "What should change?"),
       note)), decision.bar];
 }
@@ -760,8 +763,8 @@ async function postPage(video) {
       kit.note && h("p", { class: "hint" }, kit.note),
       title.node, description.node, comment.node,
       h("div", { class: "field" }, h("p", { class: "label" }, "Title and description in one, for Instagram and TikTok"), copyButton("Copy title and description", () => `${title.area.value}\n\n${description.area.value}`)),
-      kit.file && h("div", { class: "field" }, h("p", { class: "label" }, "Video file on your PC"), copyButton("Copy the file path", () => kit.file), h("p", { class: "path" }, kit.file)),
-      video.video && h("a", { class: "button outline", href: video.video.url, target: "_blank", rel: "noopener" }, "Watch the video")))];
+      fileField(kit.file),
+      watchLink(video)))];
 }
 
 /* ---------- what works ---------- */
